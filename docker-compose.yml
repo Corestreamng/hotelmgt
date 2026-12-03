@@ -90,11 +90,10 @@ services:
 
   reverb:
     image: aurelia-backend:local
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
     restart: unless-stopped
     depends_on:
+      backend:
+        condition: service_started
       mysql:
         condition: service_healthy
       redis:
@@ -126,11 +125,10 @@ services:
 
   queue:
     image: aurelia-backend:local
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
     restart: unless-stopped
     depends_on:
+      backend:
+        condition: service_started
       mysql:
         condition: service_healthy
       redis:
