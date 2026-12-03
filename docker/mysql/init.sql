@@ -1,0 +1,3 @@
+CREATE DATABASE IF NOT EXISTS aurelia_test;
+GRANT ALL PRIVILEGES ON aurelia_test.* TO 'aurelia'@'%';
+FLUSH PRIVILEGES;

@@ -11,22 +11,23 @@ services:
       - "3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
-      interval: 10s
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot_secret"]
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 12
 
   redis:
     image: redis:7-alpine
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "6380:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   minio:
     image: minio/minio:latest
@@ -40,13 +41,18 @@ services:
       - "9001:9001"
     volumes:
       - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
 
   mailpit:
     image: axllent/mailpit:latest
     restart: unless-stopped
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "1125:1025"
+      - "8125:8025"
 
   backend:
     build:
@@ -61,14 +67,14 @@ services:
     environment:
       APP_ENV: local
       APP_DEBUG: "true"
-      APP_URL: http://localhost:8000
-      FRONTEND_URL: http://localhost:5173
+      APP_URL: http://localhost:8100
       DB_CONNECTION: mysql
       DB_HOST: mysql
       DB_PORT: 3306
       DB_DATABASE: aurelia
       DB_USERNAME: aurelia
       DB_PASSWORD: aurelia_secret
+      SESSION_DRIVER: redis
       CACHE_STORE: redis
       QUEUE_CONNECTION: redis
       REDIS_HOST: redis
@@ -83,10 +89,11 @@ services:
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
     ports:
-      - "8000:8000"
+      - "8100:8000"
     volumes:
       - ./backend:/var/www/html
-    command: sh -c "php artisan migrate --force && php artisan db:seed --force && php artisan serve --host=0.0.0.0 --port=8000"
+      - backend_vendor:/var/www/html/vendor
+    command: php artisan serve --host=0.0.0.0 --port=8000
 
   reverb:
     build:
@@ -94,14 +101,20 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     depends_on:
-      - backend
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       APP_ENV: local
       DB_CONNECTION: mysql
       DB_HOST: mysql
+      DB_PORT: 3306
       DB_DATABASE: aurelia
       DB_USERNAME: aurelia
       DB_PASSWORD: aurelia_secret
+      CACHE_STORE: redis
+      QUEUE_CONNECTION: redis
       REDIS_HOST: redis
       BROADCAST_CONNECTION: reverb
       REVERB_APP_ID: aurelia-reverb
@@ -111,9 +124,10 @@ services:
       REVERB_PORT: 8080
       REVERB_SCHEME: http
     ports:
-      - "8080:8080"
+      - "8180:8080"
     volumes:
       - ./backend:/var/www/html
+      - backend_vendor:/var/www/html/vendor
     command: php artisan reverb:start --host=0.0.0.0 --port=8080
 
   queue:
@@ -122,14 +136,19 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     depends_on:
-      - backend
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       APP_ENV: local
       DB_CONNECTION: mysql
       DB_HOST: mysql
+      DB_PORT: 3306
       DB_DATABASE: aurelia
       DB_USERNAME: aurelia
       DB_PASSWORD: aurelia_secret
+      CACHE_STORE: redis
       QUEUE_CONNECTION: redis
       REDIS_HOST: redis
       MAIL_MAILER: smtp
@@ -137,6 +156,7 @@ services:
       MAIL_PORT: 1025
     volumes:
       - ./backend:/var/www/html
+      - backend_vendor:/var/www/html/vendor
     command: php artisan queue:work redis --tries=3 --timeout=90
 
   frontend:
@@ -147,17 +167,20 @@ services:
     depends_on:
       - backend
     environment:
-      VITE_API_URL: http://localhost:8000/api/v1
+      VITE_API_URL: /api/v1
+      VITE_PROXY_TARGET: http://backend:8000
       VITE_REVERB_APP_KEY: aurelia-reverb-key
       VITE_REVERB_HOST: localhost
-      VITE_REVERB_PORT: 8080
+      VITE_REVERB_PORT: 8180
     ports:
       - "5173:5173"
     volumes:
       - ./frontend:/app
-      - /app/node_modules
-    command: npm run dev -- --host 0.0.0.0
+      - frontend_node_modules:/app/node_modules
+    command: npm run dev -- --host 0.0.0.0 --port 5173
 
 volumes:
   mysql_data:
   minio_data:
+  backend_vendor:
+  frontend_node_modules:
