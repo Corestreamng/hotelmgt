@@ -47,6 +47,7 @@ services:
       - "8125:8025"
 
   backend:
+    image: aurelia-backend:local
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -88,6 +89,7 @@ services:
     command: php artisan serve --host=0.0.0.0 --port=8000
 
   reverb:
+    image: aurelia-backend:local
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -123,6 +125,7 @@ services:
     command: php artisan reverb:start --host=0.0.0.0 --port=8080
 
   queue:
+    image: aurelia-backend:local
     build:
       context: ./backend
       dockerfile: Dockerfile
