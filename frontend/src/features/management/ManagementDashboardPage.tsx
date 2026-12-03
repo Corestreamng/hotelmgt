@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Download, FileSpreadsheet, Landmark, MoonStar } from 'lucide-react';
+import { CheckCircle2, Download, FileSpreadsheet, Landmark, MoonStar, TrendingUp } from 'lucide-react';
 import { apiDownload, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatMoney } from '@/lib/i18n';
@@ -10,10 +10,13 @@ import { Badge, Button, Card, Skeleton, StatTile, StatusBanner } from '@/compone
 interface ManagementDto {
   kpis: {
     occupancy_rate: number;
+    in_house_occupancy_rate?: number;
     occupied_rooms: number;
     total_rooms: number;
+    sold_room_nights?: number;
     adr: number;
     revpar: number;
+    trevpar?: number;
     room_revenue: number;
     fnb_revenue: number;
     spa_revenue: number;
@@ -21,6 +24,26 @@ interface ManagementDto {
     cancellations_count: number;
     guest_satisfaction: number;
     outstanding_balance_total: number;
+    active_group_blocks?: number;
+    open_concierge_dispatches?: number;
+    open_lost_and_found?: number;
+    assets_attention_required?: number;
+  };
+  forecast_14_days?: Array<{
+    date: string;
+    label: string;
+    booked_rooms: number;
+    available_rooms: number;
+    occupancy_pct: number;
+    projected_room_revenue: number;
+  }>;
+  night_audit_preview?: {
+    audit_date: string;
+    already_closed: boolean;
+    expected_gateway: number;
+    expected_pos: number;
+    expected_transfer: number;
+    recorded_total: number;
   };
   payments_by_method: Array<{ method: string; count: number; total: string }>;
   payments_by_cashier: Array<{ cashier: string; count: number; total: number }>;
@@ -69,17 +92,25 @@ export function ManagementDashboardPage() {
   const qc = useQueryClient();
   const [banner, setBanner] = useState<string | null>(null);
   const [auditDate, setAuditDate] = useState(new Date().toISOString().slice(0, 10));
-  const [gwSettled, setGwSettled] = useState('1775500');
-  const [posSettled, setPosSettled] = useState('3000000');
+  const [gwSettled, setGwSettled] = useState('0');
+  const [posSettled, setPosSettled] = useState('0');
   const [txSettled, setTxSettled] = useState('0');
   const [manualReasons, setManualReasons] = useState<Record<string, string>>({});
   const [reportType, setReportType] = useState<'all' | 'occupancy' | 'outlets' | 'methods' | 'cashiers' | 'refunds_voids' | 'outstanding'>('all');
   const [reviewReplies, setReviewReplies] = useState<Record<string, string>>({});
 
   const { data, isLoading } = useQuery({
-    queryKey: ['management-dashboard'],
-    queryFn: () => apiRequest<ManagementDto>('/management/dashboard'),
+    queryKey: ['management-dashboard', auditDate],
+    queryFn: () => apiRequest<ManagementDto>('/management/dashboard', { query: { audit_date: auditDate } }),
   });
+
+  useEffect(() => {
+    if (data?.night_audit_preview) {
+      setGwSettled(String(data.night_audit_preview.expected_gateway));
+      setPosSettled(String(data.night_audit_preview.expected_pos));
+      setTxSettled(String(data.night_audit_preview.expected_transfer));
+    }
+  }, [data?.night_audit_preview]);
 
   const { data: transfers } = useQuery({
     queryKey: ['pending-transfers'],
@@ -171,13 +202,80 @@ export function ManagementDashboardPage() {
           <Skeleton className="h-72 w-full" />
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-              <StatTile label="Occupancy" value={`${data.kpis.occupancy_rate}%`} hint={`${data.kpis.occupied_rooms}/${data.kpis.total_rooms} suites`} accent />
-              <StatTile label="ADR" value={formatMoney(data.kpis.adr, currency)} />
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+              <StatTile
+                label="In-House Tonight"
+                value={`${data.kpis.in_house_occupancy_rate ?? data.kpis.occupancy_rate}%`}
+                hint={`${data.kpis.occupied_rooms}/${data.kpis.total_rooms} suites · ${data.kpis.occupancy_rate}% 30d occ`}
+                accent
+              />
+              <StatTile label="ADR" value={formatMoney(data.kpis.adr, currency)} hint={`${data.kpis.sold_room_nights ?? 0} sold nights`} />
               <StatTile label="RevPAR" value={formatMoney(data.kpis.revpar, currency)} />
+              <StatTile label="TRevPAR" value={formatMoney(data.kpis.trevpar ?? data.kpis.revpar, currency)} hint="Rooms + F&B + Spa" />
               <StatTile label="30-Day Revenue" value={formatMoney(data.kpis.total_revenue, currency)} />
               <StatTile label="Satisfaction" value={`${data.kpis.guest_satisfaction} / 5`} hint={`${data.kpis.cancellations_count} cancellations`} />
             </div>
+
+            {/* Operational Executive Pulse */}
+            <div className="flex flex-wrap gap-2 text-xs">
+              <Badge tone="champagne">Group Blocks Active: {data.kpis.active_group_blocks ?? 0}</Badge>
+              <Badge tone="info">Open Chauffeur / Bell Dispatches: {data.kpis.open_concierge_dispatches ?? 0}</Badge>
+              <Badge tone="neutral">Lost &amp; Found Vault Open: {data.kpis.open_lost_and_found ?? 0}</Badge>
+              <Badge tone={(data.kpis.assets_attention_required ?? 0) > 0 ? 'warning' : 'success'}>
+                Plant Assets Attention: {data.kpis.assets_attention_required ?? 0}
+              </Badge>
+            </div>
+
+            {/* 14-Day Occupancy Pickup & Projected Room Revenue */}
+            {(data.forecast_14_days?.length ?? 0) > 0 && (
+              <Card className="p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-2 font-serif text-2xl font-medium text-ink">
+                    <TrendingUp className="h-5 w-5 text-champagne" aria-hidden="true" />
+                    <span>14-Day Occupancy Pickup &amp; Projected Room Revenue</span>
+                  </h2>
+                  <span className="font-mono text-xs text-ink-muted">
+                    14-Day Projected Total:{' '}
+                    {formatMoney(
+                      (data.forecast_14_days ?? []).reduce((acc, d) => acc + d.projected_room_revenue, 0),
+                      currency
+                    )}
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <svg
+                    viewBox="0 0 720 180"
+                    className="h-44 w-full min-w-[540px]"
+                    role="img"
+                    aria-label="14-day occupancy percentage and projected room revenue bar chart"
+                  >
+                    {(data.forecast_14_days ?? []).map((day, idx) => {
+                      const barW = 36;
+                      const gap = 14;
+                      const x = 16 + idx * (barW + gap);
+                      const maxH = 115;
+                      const barH = Math.max(6, Math.round((Math.min(100, day.occupancy_pct) / 100) * maxH));
+                      const y = 132 - barH;
+                      return (
+                        <g key={day.date}>
+                          <rect x={x} y={17} width={barW} height={maxH} rx={4} fill="rgba(176, 141, 87, 0.12)" />
+                          <rect x={x} y={y} width={barW} height={barH} rx={4} fill="#B08D57" />
+                          <text x={x + barW / 2} y={Math.max(12, y - 4)} textAnchor="middle" fontSize="9" style={{ fill: 'var(--ink-primary)' }} className="font-mono">
+                            {Math.round(day.occupancy_pct)}%
+                          </text>
+                          <text x={x + barW / 2} y={152} textAnchor="middle" fontSize="9" style={{ fill: 'var(--ink-muted)' }}>
+                            {day.label}
+                          </text>
+                          <text x={x + barW / 2} y={165} textAnchor="middle" fontSize="8" fill="#B08D57" className="font-mono">
+                            {day.booked_rooms}rm
+                          </text>
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
+              </Card>
+            )}
 
             <div className="grid gap-6 lg:grid-cols-3">
               {/* Payments by Method */}
@@ -275,6 +373,12 @@ export function ManagementDashboardPage() {
                   <MoonStar className="h-5 w-5 text-champagne" aria-hidden="true" />
                   <span>Night Audit Close</span>
                 </h2>
+                {data.night_audit_preview && (
+                  <div className="rounded-control border border-border bg-surface-subtle p-2.5 text-xs flex items-center justify-between">
+                    <span className="text-ink-muted">Ledger Recorded ({data.night_audit_preview.audit_date}):</span>
+                    <span className="font-mono font-bold text-ink">{formatMoney(data.night_audit_preview.recorded_total, currency)}</span>
+                  </div>
+                )}
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();

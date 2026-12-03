@@ -4,48 +4,104 @@ namespace App\Domain\Billing\Services;
 
 use App\Domain\Billing\Models\Folio;
 use App\Domain\Billing\Models\FolioItem;
+use App\Domain\Billing\Models\NightAudit;
 use App\Domain\Billing\Models\Payment;
 use App\Domain\Billing\Models\Refund;
+use App\Domain\Housekeeping\Models\EngineeringAsset;
+use App\Domain\Housekeeping\Models\LostAndFoundItem;
 use App\Domain\Reservations\Models\Booking;
+use App\Domain\Reservations\Models\ConciergeService;
+use App\Domain\Reservations\Models\GroupBlock;
 use App\Domain\Reservations\Models\Review;
 use App\Domain\Reservations\Models\Room;
 use App\Domain\Shared\Support\HotelConfig;
 use App\Domain\Staff\Models\AuditLog;
 use App\Domain\Staff\Models\StaffShift;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
+use Carbon\CarbonPeriod;
 use Illuminate\Support\Facades\DB;
 
 class ReportExportService
 {
     public function __construct(private readonly XlsxBuilder $xlsx) {}
 
-    public function managementDashboardMetrics(string $from, string $to): array
+    public function managementDashboardMetrics(string $from, string $to, ?string $auditDate = null): array
     {
         $totalRooms = max(1, Room::where('status', '!=', 'out_of_order')->count());
         $occupiedNow = Room::where('occupancy_status', 'occupied')->count();
-        $occupancyRate = round(($occupiedNow / $totalRooms) * 100, 1);
+        $inHouseOccupancyRate = round(($occupiedNow / $totalRooms) * 100, 1);
+
+        $periodStart = Carbon::parse($from)->startOfDay();
+        $periodEnd = Carbon::parse($to)->endOfDay();
+        $periodDays = max(1, (int) $periodStart->copy()->startOfDay()->diffInDays($periodEnd->copy()->startOfDay()) + 1);
 
         $roomRevenue = (float) FolioItem::where('is_voided', false)
             ->where('source_type', 'room_charge')
-            ->whereBetween('posted_at', [$from.' 00:00:00', $to.' 23:59:59'])
+            ->whereBetween('posted_at', [$periodStart, $periodEnd])
             ->sum('total_amount');
 
         $fnbRevenue = (float) FolioItem::where('is_voided', false)
             ->whereIn('source_type', ['restaurant', 'bar', 'room_service', 'breakfast', 'minibar'])
-            ->whereBetween('posted_at', [$from.' 00:00:00', $to.' 23:59:59'])
+            ->whereBetween('posted_at', [$periodStart, $periodEnd])
             ->sum('total_amount');
 
         $spaRevenue = (float) FolioItem::where('is_voided', false)
             ->whereIn('source_type', ['spa', 'event'])
-            ->whereBetween('posted_at', [$from.' 00:00:00', $to.' 23:59:59'])
+            ->whereBetween('posted_at', [$periodStart, $periodEnd])
             ->sum('total_amount');
 
-        $soldRoomNights = max(1, (int) Booking::whereIn('status', ['confirmed', 'checked_in', 'checked_out'])
-            ->whereBetween('check_in_date', [$from, $to])
-            ->sum('nights'));
+        $soldRoomNights = (int) Booking::whereIn('status', ['confirmed', 'checked_in', 'checked_out'])
+            ->whereBetween('check_in_date', [$periodStart->toDateString(), $periodEnd->toDateString()])
+            ->sum('nights');
 
-        $adr = round($roomRevenue / $soldRoomNights, 2);
-        $revpar = round($roomRevenue / ($totalRooms * 30), 2);
+        $availableRoomNights = max(1, $totalRooms * $periodDays);
+        $occupancyRate = round(($soldRoomNights / $availableRoomNights) * 100, 1);
+        $adr = $soldRoomNights > 0 ? round($roomRevenue / $soldRoomNights, 2) : 0.0;
+        $revpar = round($roomRevenue / $availableRoomNights, 2);
+        $trevpar = round(($roomRevenue + $fnbRevenue + $spaRevenue) / $availableRoomNights, 2);
+
+        $targetAuditDate = $auditDate ? Carbon::parse($auditDate)->toDateString() : now()->toDateString();
+        $expectedGateway = (float) Payment::whereDate('paid_at', $targetAuditDate)
+            ->where('status', 'paid')
+            ->whereIn('method', ['card_online', 'gateway_link'])
+            ->sum('amount');
+        $expectedPos = (float) Payment::whereDate('paid_at', $targetAuditDate)
+            ->where('status', 'paid')
+            ->where('method', 'card_pos')
+            ->sum('amount');
+        $expectedTransfer = (float) Payment::whereDate('paid_at', $targetAuditDate)
+            ->where('status', 'paid')
+            ->where('method', 'bank_transfer')
+            ->sum('amount');
+
+        $forecastPeriod = CarbonPeriod::create(now()->startOfDay(), now()->addDays(13)->startOfDay());
+        $activeFutureBookings = Booking::with('bookingRooms')
+            ->whereIn('status', ['pending_payment', 'confirmed', 'checked_in'])
+            ->where('check_out_date', '>', now()->toDateString())
+            ->get();
+
+        $forecast14Days = collect($forecastPeriod)->map(function (Carbon $day) use ($activeFutureBookings, $totalRooms) {
+            $dayStr = $day->toDateString();
+            $bookedRooms = 0;
+            $projectedRevenue = 0.0;
+            foreach ($activeFutureBookings as $bk) {
+                if ($bk->check_in_date->toDateString() <= $dayStr && $bk->check_out_date->toDateString() > $dayStr) {
+                    $roomsCount = max(1, $bk->bookingRooms->count());
+                    $bookedRooms += $roomsCount;
+                    $projectedRevenue += (float) $bk->bookingRooms->sum('nightly_rate');
+                }
+            }
+
+            return [
+                'date' => $dayStr,
+                'label' => $day->format('M j'),
+                'booked_rooms' => min($totalRooms, $bookedRooms),
+                'available_rooms' => max(0, $totalRooms - $bookedRooms),
+                'occupancy_pct' => round((min($totalRooms, $bookedRooms) / $totalRooms) * 100, 1),
+                'projected_room_revenue' => round($projectedRevenue, 2),
+            ];
+        })->values();
 
         $paymentsByMethod = Payment::where('status', 'paid')
             ->select('method', DB::raw('COUNT(*) as count'), DB::raw('SUM(amount) as total'))
@@ -101,10 +157,13 @@ class ReportExportService
         return [
             'kpis' => [
                 'occupancy_rate' => $occupancyRate,
+                'in_house_occupancy_rate' => $inHouseOccupancyRate,
                 'occupied_rooms' => $occupiedNow,
                 'total_rooms' => $totalRooms,
+                'sold_room_nights' => $soldRoomNights,
                 'adr' => $adr,
                 'revpar' => $revpar,
+                'trevpar' => $trevpar,
                 'room_revenue' => $roomRevenue,
                 'fnb_revenue' => $fnbRevenue,
                 'spa_revenue' => $spaRevenue,
@@ -112,6 +171,19 @@ class ReportExportService
                 'cancellations_count' => $cancellations,
                 'guest_satisfaction' => $avgRating ?: 4.85,
                 'outstanding_balance_total' => (float) Folio::where('balance', '>', 0)->sum('balance'),
+                'active_group_blocks' => GroupBlock::whereIn('status', ['tentative', 'definite'])->count(),
+                'open_concierge_dispatches' => ConciergeService::whereNotIn('status', ['completed', 'cancelled'])->count(),
+                'open_lost_and_found' => LostAndFoundItem::where('status', 'logged')->count(),
+                'assets_attention_required' => EngineeringAsset::where('status', '!=', 'operational')->count(),
+            ],
+            'forecast_14_days' => $forecast14Days,
+            'night_audit_preview' => [
+                'audit_date' => $targetAuditDate,
+                'already_closed' => NightAudit::whereDate('audit_date', $targetAuditDate)->exists(),
+                'expected_gateway' => round($expectedGateway, 2),
+                'expected_pos' => round($expectedPos, 2),
+                'expected_transfer' => round($expectedTransfer, 2),
+                'recorded_total' => round($expectedGateway + $expectedPos + $expectedTransfer, 2),
             ],
             'payments_by_method' => $paymentsByMethod,
             'payments_by_cashier' => $paymentsByCashier,

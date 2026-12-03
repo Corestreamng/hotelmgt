@@ -28,12 +28,15 @@ class Guest extends Model
         'id_document_path',
         'id_document_uploaded_at',
         'date_of_birth',
+        'anniversary_date',
         'address',
         'vip_tier',
         'is_vip',
+        'incognito',
         'corporate_account_name',
         'corporate_tax_id',
         'preferences',
+        'allergies',
         'notes',
         'duplicate_group_hash',
     ];
@@ -53,8 +56,11 @@ class Guest extends Model
             'id_number_encrypted' => 'encrypted',
             'id_document_uploaded_at' => 'datetime',
             'date_of_birth' => 'date',
+            'anniversary_date' => 'date',
             'is_vip' => 'boolean',
+            'incognito' => 'boolean',
             'preferences' => 'array',
+            'allergies' => 'array',
         ];
     }
 

@@ -23,6 +23,7 @@ class Booking extends Model
         'reference',
         'guest_id',
         'rate_plan_id',
+        'group_block_id',
         'source',
         'external_reference',
         'status',
@@ -35,6 +36,7 @@ class Booking extends Model
         'pre_arrival_sent_at',
         'digital_check_in_completed_at',
         'arrival_time',
+        'wakeup_call_at',
         'checked_in_at',
         'checked_out_at',
         'cancelled_at',
@@ -80,6 +82,16 @@ class Booking extends Model
     public function ratePlan(): BelongsTo
     {
         return $this->belongsTo(RatePlan::class);
+    }
+
+    public function groupBlock(): BelongsTo
+    {
+        return $this->belongsTo(GroupBlock::class);
+    }
+
+    public function conciergeServices(): HasMany
+    {
+        return $this->hasMany(ConciergeService::class);
     }
 
     public function bookingRooms(): HasMany

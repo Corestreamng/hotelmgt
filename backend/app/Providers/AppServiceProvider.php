@@ -10,7 +10,7 @@ use App\Domain\Housekeeping\Models\MaintenanceTicket;
 use App\Domain\Reservations\Models\Booking;
 use App\Domain\Shared\Contracts\SmsGatewayInterface;
 use App\Domain\Shared\Services\ChannelManagerInterface;
-use App\Domain\Shared\Services\MockChannelManagerAdapter;
+use App\Domain\Shared\Services\SandboxChannelManagerAdapter;
 use App\Domain\Shared\Services\Sms\LogSmsGateway;
 use App\Domain\Shared\Services\Sms\TermiiSmsGateway;
 use App\Policies\BookingPolicy;
@@ -32,7 +32,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->bind(ChannelManagerInterface::class, fn () => new MockChannelManagerAdapter('booking_com'));
+        $this->app->bind(ChannelManagerInterface::class, fn () => new SandboxChannelManagerAdapter('booking_com'));
         $this->app->bind(SmsGatewayInterface::class, function () {
             return match (config('hotel.sms.driver', 'log')) {
                 'termii' => new TermiiSmsGateway,

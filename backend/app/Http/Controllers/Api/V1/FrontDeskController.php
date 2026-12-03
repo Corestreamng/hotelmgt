@@ -4,24 +4,35 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Domain\Reservations\Models\Booking;
 use App\Domain\Reservations\Models\ConciergeMessage;
+use App\Domain\Reservations\Models\ConciergeService;
+use App\Domain\Reservations\Models\GroupBlock;
 use App\Domain\Reservations\Models\Guest;
+use App\Domain\Reservations\Models\RatePlan;
 use App\Domain\Reservations\Models\Room;
 use App\Domain\Reservations\Models\RoomType;
+use App\Domain\Reservations\Services\AvailabilityService;
 use App\Domain\Reservations\Services\BookingService;
 use App\Domain\Reservations\Services\FrontDeskService;
 use App\Domain\Shared\Http\ApiResponse;
+use App\Domain\Shared\Services\AuditService;
 use App\Events\ConciergeMessageSent;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\BookingStoreRequest;
+use Carbon\Carbon;
+use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class FrontDeskController extends Controller
 {
     public function __construct(
         private readonly BookingService $bookingService,
-        private readonly FrontDeskService $frontDeskService
+        private readonly FrontDeskService $frontDeskService,
+        private readonly AvailabilityService $availabilityService,
+        private readonly AuditService $auditService
     ) {}
 
     public function commandSearch(Request $request): JsonResponse
@@ -79,7 +90,7 @@ class FrontDeskController extends Controller
             ->orderBy('check_out_date')
             ->get();
 
-        $inHouse = Booking::with(['guest', 'bookingRooms.roomType', 'bookingRooms.room', 'primaryFolio.items', 'primaryFolio.payments', 'primaryFolio.receipts', 'conciergeMessages.sender:id,name'])
+        $inHouse = Booking::with(['guest', 'bookingRooms.roomType', 'bookingRooms.room', 'primaryFolio.items.voidedBy:id,name', 'primaryFolio.payments.refunds', 'primaryFolio.receipts', 'conciergeMessages.sender:id,name'])
             ->where('status', 'checked_in')
             ->orderBy('check_out_date')
             ->get();
@@ -109,6 +120,44 @@ class FrontDeskController extends Controller
             ->limit(25)
             ->get();
 
+        $groupBlocks = GroupBlock::with('roomType:id,name,base_rate')
+            ->orderBy('check_in_date')
+            ->get();
+
+        $conciergeServices = ConciergeService::with(['guest:id,first_name,last_name', 'booking:id,reference', 'assignedUser:id,name'])
+            ->orderByDesc('scheduled_at')
+            ->orderByDesc('created_at')
+            ->limit(40)
+            ->get();
+
+        // 10-day Yield & Inventory availability grid by Room Type
+        $yieldDays = collect(CarbonPeriod::create(now()->startOfDay(), now()->addDays(9)->startOfDay()))
+            ->map(fn (Carbon $d) => $d->toDateString())
+            ->values();
+        $barPlan = RatePlan::where('code', 'BAR')->first() ?? RatePlan::first();
+        $roomTypesAll = RoomType::orderBy('sort_order')->get();
+        $yieldMatrix = $roomTypesAll->map(function (RoomType $rt) use ($yieldDays, $barPlan) {
+            $sellable = Room::where('room_type_id', $rt->id)->where('status', '!=', 'out_of_order')->count();
+
+            return [
+                'room_type' => $rt,
+                'sellable_rooms' => $sellable,
+                'days' => $yieldDays->map(function (string $dateStr) use ($rt, $sellable, $barPlan) {
+                    $day = Carbon::parse($dateStr);
+                    $next = $day->copy()->addDay();
+                    $booked = $this->availabilityService->countBookedRoomsForType($rt->id, $day, $next);
+                    $pricing = $barPlan ? $this->availabilityService->calculateStayPricing($rt, $day, $next, $barPlan) : ['average_nightly_rate' => $rt->base_rate];
+
+                    return [
+                        'date' => $dateStr,
+                        'booked' => $booked,
+                        'remaining' => max(0, $sellable - $booked),
+                        'bar_rate' => $pricing['average_nightly_rate'],
+                    ];
+                })->values(),
+            ];
+        })->values();
+
         return ApiResponse::success([
             'today' => $today,
             'arrivals' => $arrivals,
@@ -117,8 +166,12 @@ class FrontDeskController extends Controller
             'bookings' => $allBookings,
             'tape_bookings' => $tapeBookings,
             'concierge_threads' => $conciergeThreads,
+            'group_blocks' => $groupBlocks,
+            'concierge_services' => $conciergeServices,
+            'yield_days' => $yieldDays,
+            'yield_matrix' => $yieldMatrix,
             'rooms' => $rooms,
-            'room_types' => RoomType::orderBy('sort_order')->get(),
+            'room_types' => $roomTypesAll,
         ]);
     }
 
@@ -315,5 +368,102 @@ class FrontDeskController extends Controller
             ->update(['read_at' => now()]);
 
         return ApiResponse::success(['marked' => true]);
+    }
+
+    public function downloadGuestIdDocument(string $uuid, Request $request): StreamedResponse|JsonResponse
+    {
+        if (! $request->user()->can('bookings.view_any')) {
+            abort(403);
+        }
+
+        $guest = Guest::where('uuid', $uuid)->firstOrFail();
+        if (! $guest->id_document_path || ! Storage::disk('local')->exists($guest->id_document_path)) {
+            return ApiResponse::error('No uploaded ID document on file for this guest.', 404);
+        }
+
+        $this->auditService->record(
+            'view_id_document',
+            $guest,
+            null,
+            ['guest_uuid' => $guest->uuid, 'id_type' => $guest->id_type],
+            'Front desk accessed verified guest ID scan',
+            $request->user()->id
+        );
+
+        return Storage::disk('local')->download($guest->id_document_path, "id-{$guest->uuid}.".pathinfo($guest->id_document_path, PATHINFO_EXTENSION));
+    }
+
+    public function createGroupBlock(Request $request): JsonResponse
+    {
+        if (! $request->user()->can('bookings.manage')) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'block_code' => ['required', 'string', 'max:32', 'unique:group_blocks,block_code'],
+            'name' => ['required', 'string', 'max:160'],
+            'organization_name' => ['required', 'string', 'max:160'],
+            'contact_email' => ['required', 'email'],
+            'contact_phone' => ['nullable', 'string', 'max:40'],
+            'room_type_id' => ['required', 'integer', 'exists:room_types,id'],
+            'rooms_allocated' => ['required', 'integer', 'min:1', 'max:20'],
+            'agreed_nightly_rate' => ['required', 'numeric', 'min:10000'],
+            'check_in_date' => ['required', 'date'],
+            'check_out_date' => ['required', 'date', 'after:check_in_date'],
+            'cutoff_date' => ['required', 'date'],
+            'billing_instruction' => ['required', 'in:master_all,master_room_only,individual_pay'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $block = GroupBlock::create([
+            ...$validated,
+            'block_code' => strtoupper(trim($validated['block_code'])),
+            'status' => 'definite',
+        ]);
+
+        return ApiResponse::success($block->load('roomType'), 'Corporate/Group block created.', 201);
+    }
+
+    public function pickupGroupBlock(string $uuid, Request $request): JsonResponse
+    {
+        if (! $request->user()->can('bookings.create')) {
+            abort(403);
+        }
+
+        $block = GroupBlock::where('uuid', $uuid)->firstOrFail();
+        if ($block->rooms_picked_up >= $block->rooms_allocated) {
+            return ApiResponse::error('All allocated rooms in this group block have already been picked up.', 422);
+        }
+
+        $validated = $request->validate([
+            'guest.first_name' => ['required', 'string', 'max:80'],
+            'guest.last_name' => ['required', 'string', 'max:80'],
+            'guest.email' => ['required', 'email'],
+            'guest.phone' => ['nullable', 'string', 'max:40'],
+        ]);
+
+        $booking = $this->bookingService->createBooking([
+            'room_type_id' => $block->room_type_id,
+            'check_in_date' => $block->check_in_date->toDateString(),
+            'check_out_date' => $block->check_out_date->toDateString(),
+            'adults' => 1,
+            'rooms_count' => 1,
+            'source' => 'corporate',
+            'confirm_immediately' => true,
+            'agreed_nightly_rate' => $block->agreed_nightly_rate,
+            'corporate_account' => $block->organization_name,
+            'guest' => [
+                ...$validated['guest'],
+                'corporate_account_name' => $block->organization_name,
+            ],
+        ], $request->user());
+
+        $booking->update(['group_block_id' => $block->id]);
+        $block->increment('rooms_picked_up');
+
+        return ApiResponse::success([
+            'booking' => $booking->fresh(['guest', 'bookingRooms.roomType', 'primaryFolio']),
+            'group_block' => $block->fresh('roomType'),
+        ], "Room picked up from block {$block->block_code}.", 201);
     }
 }

@@ -66,8 +66,8 @@ export function HomePage() {
     <PublicLayout>
       {/* Full-bleed Hero */}
       <section className="relative min-h-[78vh] overflow-hidden bg-forest-deep text-ivory">
-        <HotelImage imageKey="hero_home" priority className="absolute inset-0 h-full w-full opacity-55" />
-        <div className="absolute inset-0 bg-gradient-to-t from-forest-deep via-forest-deep/75 to-forest-deep/25" />
+        <HotelImage imageKey="hero_home" priority className="absolute inset-0 h-full w-full opacity-80" />
+        <div className="absolute inset-0 bg-gradient-to-t from-forest-deep/90 via-forest-deep/40 to-transparent" />
 
         <div className="relative mx-auto flex min-h-[78vh] max-w-7xl flex-col justify-end px-4 pb-12 pt-24 sm:px-6 lg:px-8">
           <motion.div
@@ -91,7 +91,7 @@ export function HomePage() {
           <form
             onSubmit={handleSearch}
             aria-label="Check suite availability"
-            className="mt-10 grid gap-3 rounded-card border border-ivory/20 bg-surface-elevated/95 p-4 text-ink shadow-xl sm:grid-cols-2 lg:grid-cols-5"
+            className="mt-10 grid gap-3 rounded-card border border-ivory/30 bg-surface-elevated p-4 text-ink shadow-xl sm:grid-cols-2 lg:grid-cols-5"
           >
             <div>
               <label htmlFor="hero-checkin" className="block text-[11px] font-semibold uppercase tracking-label text-ink-muted">

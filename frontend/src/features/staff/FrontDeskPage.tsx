@@ -1,6 +1,21 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRightLeft, CalendarPlus, CheckCircle2, CreditCard, Download, LogOut, Plus, Printer, ShieldAlert, UserPlus } from 'lucide-react';
+import {
+  ArrowRightLeft,
+  Building2,
+  CalendarPlus,
+  Car,
+  CheckCircle2,
+  CreditCard,
+  Download,
+  FileText,
+  LogOut,
+  Plus,
+  Printer,
+  ShieldAlert,
+  TrendingUp,
+  UserPlus,
+} from 'lucide-react';
 import { apiDownload, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatMoney } from '@/lib/i18n';
@@ -30,8 +45,22 @@ interface BookingDto {
   nights: number;
   digital_check_in_completed_at: string | null;
   digital_key_code: string | null;
-  guest: { id: number; uuid: string; first_name: string; last_name: string; email: string; phone: string; is_vip: boolean; vip_tier: string; id_document_uploaded?: boolean; corporate_account_name?: string };
-  booking_rooms: Array<{ id: number; room_type_id: number; room_id: number | null; room?: RoomDto; room_type?: { name: string } }>;
+  wakeup_call_at?: string | null;
+  guest: {
+    id: number;
+    uuid: string;
+    first_name: string;
+    last_name: string;
+    email: string;
+    phone: string;
+    is_vip: boolean;
+    vip_tier: string;
+    incognito?: boolean;
+    allergies?: string[];
+    id_document_uploaded?: boolean;
+    corporate_account_name?: string;
+  };
+  booking_rooms: Array<{ id: number; room_type_id: number; room_id: number | null; nightly_rate?: string; room?: RoomDto; room_type?: { name: string } }>;
   concierge_messages?: Array<{ uuid: string; sender_role: string; body: string; read_at: string | null; created_at: string; sender?: { name: string } }>;
   primary_folio?: {
     uuid: string;
@@ -40,9 +69,51 @@ interface BookingDto {
     total_charges: string;
     total_payments: string;
     balance: string;
-    items?: Array<{ uuid: string; id: number; description: string; source_type: string; total_amount: string; is_voided: boolean }>;
+    items?: Array<{ uuid: string; id: number; description: string; source_type: string; total_amount: string; is_voided: boolean; void_reason?: string | null }>;
+    payments?: Array<{ uuid: string; payment_reference: string; method: string; amount: string; status: string; refunds?: Array<{ uuid: string; amount: string; reason: string }> }>;
     receipts?: Array<{ uuid: string; receipt_number: string; total_paid: string; print_count: number }>;
   };
+}
+
+interface GroupBlockDto {
+  uuid: string;
+  block_code: string;
+  name: string;
+  organization_name: string;
+  contact_email: string;
+  rooms_allocated: number;
+  rooms_picked_up: number;
+  agreed_nightly_rate: string;
+  check_in_date: string;
+  check_out_date: string;
+  cutoff_date: string;
+  billing_instruction: string;
+  status: string;
+  room_type?: { id: number; name: string };
+}
+
+interface ConciergeServiceDto {
+  uuid: string;
+  ticket_number: string;
+  service_type: string;
+  flight_number: string | null;
+  vehicle_assigned: string | null;
+  driver_name: string | null;
+  luggage_count: number;
+  tag_numbers: string | null;
+  scheduled_at: string | null;
+  pickup_location: string | null;
+  dropoff_location: string | null;
+  status: string;
+  fee_amount: string;
+  guest?: { first_name: string; last_name: string } | null;
+  booking?: { reference: string } | null;
+}
+
+interface YieldRowDto {
+  room_type: { id: number; name: string; base_rate: string };
+  sellable_rooms: number;
+  days: Array<{ date: string; booked: number; remaining: number; bar_rate: number }>;
 }
 
 interface WorkspaceDto {
@@ -53,6 +124,10 @@ interface WorkspaceDto {
   bookings: { data: BookingDto[] };
   tape_bookings?: BookingDto[];
   concierge_threads?: BookingDto[];
+  group_blocks?: GroupBlockDto[];
+  concierge_services?: ConciergeServiceDto[];
+  yield_days?: string[];
+  yield_matrix?: YieldRowDto[];
   rooms: RoomDto[];
   room_types: Array<{ id: number; name: string; base_rate: string }>;
 }
@@ -60,7 +135,7 @@ interface WorkspaceDto {
 export function FrontDeskPage() {
   const { currency, hasPermission } = useAuth();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<'desk' | 'rack' | 'concierge' | 'walkin' | 'guests'>('desk');
+  const [tab, setTab] = useState<'desk' | 'rack' | 'concierge' | 'groups' | 'yield' | 'bell' | 'walkin' | 'guests'>('desk');
   const [banner, setBanner] = useState<{ tone: 'success' | 'error'; msg: string } | null>(null);
   const [selectedBooking, setActiveBooking] = useState<BookingDto | null>(null);
   const [checkInRoomId, setCheckInRoomId] = useState<number | ''>('');
@@ -68,11 +143,37 @@ export function FrontDeskPage() {
   const [moveRoomId, setMoveRoomId] = useState<number | ''>('');
   const [moveReason, setMoveReason] = useState('');
   const [extendDate, setExtendDate] = useState('');
+  const [chargeSource, setChargeSource] = useState<'laundry' | 'minibar' | 'airport_pickup' | 'spa' | 'restaurant' | 'late_checkout' | 'early_checkin'>('laundry');
   const [chargeDesc, setChargeDesc] = useState('');
   const [chargePrice, setChargePrice] = useState('');
+  const [cashierReason, setCashierReason] = useState('');
+  const [discountAmount, setDiscountAmount] = useState('');
+  const [rateOverrideVal, setRateOverrideVal] = useState('');
+  const [splitItemIds, setSplitItemIds] = useState<number[]>([]);
+  const [splitCorpName, setSplitCorpName] = useState('');
   const [draggedBookingUuid, setDraggedBookingUuid] = useState<string | null>(null);
   const [dragAction, setDragAction] = useState<'checkin' | 'move'>('checkin');
   const [conciergeReplies, setConciergeReplies] = useState<Record<string, string>>({});
+
+  // Group Block creation & pickup drafts
+  const [gbCode, setGbCode] = useState('');
+  const [gbName, setGbName] = useState('');
+  const [gbOrg, setGbOrg] = useState('');
+  const [gbEmail, setGbEmail] = useState('');
+  const [gbRoomTypeId, setGbRoomTypeId] = useState<number>(1);
+  const [gbRoomsCount, setGbRoomsCount] = useState('3');
+  const [gbRate, setGbRate] = useState('198000');
+  const [gbCheckIn, setGbCheckIn] = useState(new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10));
+  const [gbCheckOut, setGbCheckOut] = useState(new Date(Date.now() + 17 * 86400000).toISOString().slice(0, 10));
+  const [pickupGuest, setPickupGuest] = useState<Record<string, { first: string; last: string; email: string }>>({});
+
+  // Bell desk dispatch form
+  const [bellBookingId, setBellBookingId] = useState<number | ''>('');
+  const [bellType, setBellType] = useState<'airport_transfer' | 'chauffeur_charter' | 'luggage_storage' | 'valet_parking'>('airport_transfer');
+  const [bellVehicle, setBellVehicle] = useState('Mercedes-Maybach S580');
+  const [bellDriver, setBellDriver] = useState('Tunde Bakare');
+  const [bellFlight, setBellFlight] = useState('');
+  const [bellFee, setBellFee] = useState('145000');
 
   // Walk-in form
   const today = new Date().toISOString().slice(0, 10);
@@ -186,7 +287,7 @@ export function FrontDeskPage() {
       apiRequest(`/billing/folios/${activeBooking?.primary_folio?.uuid}/charges`, {
         method: 'POST',
         body: JSON.stringify({
-          source_type: 'laundry',
+          source_type: chargeSource,
           description: chargeDesc,
           quantity: 1,
           unit_price: Number(chargePrice),
@@ -197,6 +298,152 @@ export function FrontDeskPage() {
       setChargePrice('');
       refresh('Charge posted to folio.');
     },
+  });
+
+  const voidItemMut = useMutation({
+    mutationFn: (itemUuid: string) =>
+      apiRequest(`/billing/folios/${activeBooking?.primary_folio?.uuid}/items/${itemUuid}/void`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: cashierReason || 'Front office cashier adjustment' }),
+      }),
+    onSuccess: () => {
+      setCashierReason('');
+      refresh('Folio line item voided and audited.');
+    },
+    onError: (err) => refresh(err instanceof Error ? err.message : 'Void failed.', 'error'),
+  });
+
+  const discountMut = useMutation({
+    mutationFn: () =>
+      apiRequest(`/billing/folios/${activeBooking?.primary_folio?.uuid}/discount`, {
+        method: 'POST',
+        body: JSON.stringify({ amount: Number(discountAmount), reason: cashierReason || 'Guest recovery / manager courtesy' }),
+      }),
+    onSuccess: () => {
+      setDiscountAmount('');
+      setCashierReason('');
+      refresh('Approved discount applied to folio.');
+    },
+    onError: (err) => refresh(err instanceof Error ? err.message : 'Discount rejected.', 'error'),
+  });
+
+  const rateOverrideMut = useMutation({
+    mutationFn: () =>
+      apiRequest<BookingDto>(`/front-desk/bookings/${activeBooking?.uuid}/rate-override`, {
+        method: 'POST',
+        body: JSON.stringify({ nightly_rate: Number(rateOverrideVal), reason: cashierReason || 'Executive rate adjustment' }),
+      }),
+    onSuccess: (updated) => {
+      setActiveBooking(updated);
+      setRateOverrideVal('');
+      setCashierReason('');
+      refresh('Nightly room rate overridden and folio recalculated.');
+    },
+    onError: (err) => refresh(err instanceof Error ? err.message : 'Rate override failed.', 'error'),
+  });
+
+  const splitFolioMut = useMutation({
+    mutationFn: () =>
+      apiRequest(`/billing/folios/${activeBooking?.primary_folio?.uuid}/split`, {
+        method: 'POST',
+        body: JSON.stringify({ corporate_account: splitCorpName || 'Corporate Master Ledger', item_ids: splitItemIds }),
+      }),
+    onSuccess: () => {
+      setSplitItemIds([]);
+      setSplitCorpName('');
+      refresh('Selected folio charges split onto corporate city ledger.');
+    },
+    onError: (err) => refresh(err instanceof Error ? err.message : 'Split folio failed.', 'error'),
+  });
+
+  const refundMut = useMutation({
+    mutationFn: ({ paymentUuid, amount }: { paymentUuid: string; amount: number }) =>
+      apiRequest(`/billing/payments/${paymentUuid}/refund`, {
+        method: 'POST',
+        body: JSON.stringify({ amount, reason: cashierReason || 'Cashless refund authorized by duty manager' }),
+      }),
+    onSuccess: () => {
+      setCashierReason('');
+      refresh('Cashless refund recorded and audited.');
+    },
+    onError: (err) => refresh(err instanceof Error ? err.message : 'Refund rejected.', 'error'),
+  });
+
+  const createGroupBlockMut = useMutation({
+    mutationFn: () =>
+      apiRequest('/front-desk/group-blocks', {
+        method: 'POST',
+        body: JSON.stringify({
+          block_code: gbCode,
+          name: gbName,
+          organization_name: gbOrg,
+          contact_email: gbEmail,
+          room_type_id: gbRoomTypeId || data?.room_types[0]?.id,
+          rooms_allocated: Number(gbRoomsCount),
+          agreed_nightly_rate: Number(gbRate),
+          check_in_date: gbCheckIn,
+          check_out_date: gbCheckOut,
+          cutoff_date: gbCheckIn,
+          billing_instruction: 'master_room_only',
+        }),
+      }),
+    onSuccess: () => {
+      setGbCode('');
+      setGbName('');
+      setGbOrg('');
+      setGbEmail('');
+      refresh('Corporate / diplomatic group block created.');
+    },
+    onError: (err) => refresh(err instanceof Error ? err.message : 'Group block creation failed.', 'error'),
+  });
+
+  const pickupGroupMut = useMutation({
+    mutationFn: (blockUuid: string) => {
+      const draft = pickupGuest[blockUuid];
+      return apiRequest(`/front-desk/group-blocks/${blockUuid}/pickup`, {
+        method: 'POST',
+        body: JSON.stringify({
+          guest: { first_name: draft?.first || '', last_name: draft?.last || '', email: draft?.email || '' },
+        }),
+      });
+    },
+    onSuccess: (_, blockUuid) => {
+      setPickupGuest((p) => {
+        const copy = { ...p };
+        delete copy[blockUuid];
+        return copy;
+      });
+      refresh('Room picked up from group allotment at contracted block rate.');
+    },
+    onError: (err) => refresh(err instanceof Error ? err.message : 'Pickup failed.', 'error'),
+  });
+
+  const createLogisticsMut = useMutation({
+    mutationFn: () =>
+      apiRequest('/operations/concierge-logistics', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...(bellBookingId ? { booking_id: bellBookingId } : {}),
+          service_type: bellType,
+          vehicle_assigned: bellVehicle || undefined,
+          driver_name: bellDriver || undefined,
+          flight_number: bellFlight || undefined,
+          fee_amount: Number(bellFee) || 0,
+        }),
+      }),
+    onSuccess: () => {
+      setBellFlight('');
+      refresh('Bell desk / chauffeur dispatch logged.');
+    },
+  });
+
+  const updateLogisticsMut = useMutation({
+    mutationFn: ({ uuid, status }: { uuid: string; status: string }) =>
+      apiRequest(`/operations/concierge-logistics/${uuid}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      }),
+    onSuccess: () => refresh('Chauffeur / valet dispatch status updated.'),
   });
 
   const createWalkInMut = useMutation({
@@ -248,6 +495,9 @@ export function FrontDeskPage() {
               ['desk', 'Arrivals / In-House'],
               ['rack', 'Room Rack & Tape'],
               ['concierge', 'Concierge Desk'],
+              ['groups', 'Group Blocks'],
+              ['yield', '10-Day Yield Matrix'],
+              ['bell', 'Bell Desk & Fleet'],
               ['walkin', 'New Walk-In'],
               ['guests', 'Guest Profiles'],
             ].map(([id, label]) => (
@@ -558,6 +808,194 @@ export function FrontDeskPage() {
               </div>
             )}
           </Card>
+        ) : tab === 'groups' ? (
+          <div className="space-y-6">
+            <Card className="p-5 space-y-4">
+              <h2 className="flex items-center gap-2 font-serif text-2xl font-medium text-ink">
+                <Building2 className="h-5 w-5 text-champagne" aria-hidden="true" />
+                <span>Create Corporate / Diplomatic Group Block</span>
+              </h2>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  createGroupBlockMut.mutate();
+                }}
+                className="grid gap-2.5 sm:grid-cols-5 text-xs"
+              >
+                <input required value={gbCode} onChange={(e) => setGbCode(e.target.value)} placeholder="Code (e.g. GRP-SUMMIT)" className="rounded border border-border bg-surface px-2.5 py-2 font-mono uppercase" />
+                <input required value={gbName} onChange={(e) => setGbName(e.target.value)} placeholder="Group event name" className="sm:col-span-2 rounded border border-border bg-surface px-2.5 py-2" />
+                <input required value={gbOrg} onChange={(e) => setGbOrg(e.target.value)} placeholder="Organization / Ministry" className="rounded border border-border bg-surface px-2.5 py-2" />
+                <input required type="email" value={gbEmail} onChange={(e) => setGbEmail(e.target.value)} placeholder="Coordinator email" className="rounded border border-border bg-surface px-2.5 py-2" />
+                <select value={gbRoomTypeId} onChange={(e) => setGbRoomTypeId(Number(e.target.value))} className="sm:col-span-2 rounded border border-border bg-surface px-2.5 py-2">
+                  {data?.room_types.map((rt) => <option key={rt.id} value={rt.id}>{rt.name}</option>)}
+                </select>
+                <input type="number" min={1} max={20} value={gbRoomsCount} onChange={(e) => setGbRoomsCount(e.target.value)} placeholder="Rooms" className="rounded border border-border bg-surface px-2.5 py-2 font-mono" />
+                <input type="number" min={10000} value={gbRate} onChange={(e) => setGbRate(e.target.value)} placeholder="Agreed rate NGN" className="rounded border border-border bg-surface px-2.5 py-2 font-mono" />
+                <div className="flex gap-1">
+                  <input type="date" value={gbCheckIn} onChange={(e) => setGbCheckIn(e.target.value)} className="w-1/2 rounded border border-border bg-surface px-1.5 py-2 text-[11px]" />
+                  <input type="date" value={gbCheckOut} onChange={(e) => setGbCheckOut(e.target.value)} className="w-1/2 rounded border border-border bg-surface px-1.5 py-2 text-[11px]" />
+                </div>
+                <div className="sm:col-span-5">
+                  <Button type="submit" size="sm" loading={createGroupBlockMut.isPending}>Allocate Group Block</Button>
+                </div>
+              </form>
+            </Card>
+
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {(data?.group_blocks ?? []).map((gb) => {
+                const draft = pickupGuest[gb.uuid] ?? { first: '', last: '', email: '' };
+                const remaining = Math.max(0, gb.rooms_allocated - gb.rooms_picked_up);
+                return (
+                  <Card key={gb.uuid} className="p-4 space-y-3 text-xs flex flex-col justify-between">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono font-bold text-champagne">{gb.block_code}</span>
+                        <Badge tone={gb.status === 'definite' ? 'success' : 'warning'}>{gb.status}</Badge>
+                      </div>
+                      <h3 className="font-serif text-lg font-medium text-ink">{gb.name}</h3>
+                      <div className="text-ink-muted">{gb.organization_name} &middot; {gb.room_type?.name}</div>
+                      <div className="font-mono text-ink-secondary">
+                        {gb.check_in_date.slice(0, 10)} → {gb.check_out_date.slice(0, 10)} &middot; Rate: {formatMoney(gb.agreed_nightly_rate, currency)}/nt
+                      </div>
+                      <div className="pt-1">
+                        <div className="flex justify-between text-[11px] mb-1">
+                          <span>Pickup: {gb.rooms_picked_up} / {gb.rooms_allocated} rooms</span>
+                          <span>{remaining} left · Cutoff {gb.cutoff_date.slice(0, 10)}</span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-surface-subtle overflow-hidden">
+                          <div className="h-full bg-champagne" style={{ width: `${Math.min(100, (gb.rooms_picked_up / Math.max(1, gb.rooms_allocated)) * 100)}%` }} />
+                        </div>
+                      </div>
+                    </div>
+
+                    {remaining > 0 && (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          pickupGroupMut.mutate(gb.uuid);
+                        }}
+                        className="border-t border-border pt-3 space-y-1.5"
+                      >
+                        <div className="font-semibold text-ink">Pick Up Room from Allotment</div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <input required value={draft.first} onChange={(e) => setPickupGuest((p) => ({ ...p, [gb.uuid]: { ...draft, first: e.target.value } }))} placeholder="First name" className="rounded border border-border bg-surface px-2 py-1" />
+                          <input required value={draft.last} onChange={(e) => setPickupGuest((p) => ({ ...p, [gb.uuid]: { ...draft, last: e.target.value } }))} placeholder="Last name" className="rounded border border-border bg-surface px-2 py-1" />
+                        </div>
+                        <div className="flex gap-1.5">
+                          <input required type="email" value={draft.email} onChange={(e) => setPickupGuest((p) => ({ ...p, [gb.uuid]: { ...draft, email: e.target.value } }))} placeholder="Delegate email" className="flex-1 rounded border border-border bg-surface px-2 py-1" />
+                          <Button type="submit" size="sm" variant="outline" loading={pickupGroupMut.isPending}>Pick Up</Button>
+                        </div>
+                      </form>
+                    )}
+                  </Card>
+                );
+              })}
+            </div>
+          </div>
+        ) : tab === 'yield' ? (
+          <Card className="p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 font-serif text-2xl font-medium text-ink">
+                <TrendingUp className="h-5 w-5 text-champagne" aria-hidden="true" />
+                <span>10-Day Yield, Inventory &amp; BAR Rate Matrix</span>
+              </h2>
+              <span className="text-xs text-ink-muted">Remaining sellable inventory and live BAR nightly pricing</span>
+            </div>
+            <div className="table-wrapper">
+              <table className="data-table text-xs">
+                <caption className="visually-hidden">10 day room category availability and BAR rates</caption>
+                <thead>
+                  <tr className="text-left text-ink-muted">
+                    <th scope="col" className="p-2 sticky left-0 bg-surface-elevated">Suite Category</th>
+                    {(data?.yield_days ?? []).map((d) => (
+                      <th key={d} scope="col" className="p-2 font-mono text-center">{d.slice(5)}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {(data?.yield_matrix ?? []).map((row) => (
+                    <tr key={row.room_type.id}>
+                      <td className="p-2 sticky left-0 bg-surface-elevated">
+                        <div className="font-semibold text-ink">{row.room_type.name}</div>
+                        <div className="font-mono text-[10px] text-ink-muted">{row.sellable_rooms} sellable</div>
+                      </td>
+                      {row.days.map((cell) => (
+                        <td key={cell.date} className="p-2 text-center font-mono">
+                          <div className={`font-bold ${cell.remaining === 0 ? 'text-status-danger' : cell.remaining <= 2 ? 'text-status-warning' : 'text-status-success'}`}>
+                            {cell.remaining} left
+                          </div>
+                          <div className="text-[10px] text-ink-muted">{Math.round(cell.bar_rate / 1000)}k</div>
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        ) : tab === 'bell' ? (
+          <div className="space-y-6">
+            <Card className="p-5 space-y-4">
+              <h2 className="flex items-center gap-2 font-serif text-2xl font-medium text-ink">
+                <Car className="h-5 w-5 text-champagne" aria-hidden="true" />
+                <span>Bell Desk, Chauffeur Fleet &amp; Valet Dispatch</span>
+              </h2>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  createLogisticsMut.mutate();
+                }}
+                className="grid gap-2 sm:grid-cols-6 rounded-control border border-border bg-surface-subtle p-3 text-xs"
+              >
+                <select value={bellBookingId} onChange={(e) => setBellBookingId(e.target.value ? Number(e.target.value) : '')} className="rounded border border-border bg-surface px-2 py-1.5">
+                  <option value="">Attach In-House Stay (Opt.)</option>
+                  {(data?.in_house ?? []).map((b) => <option key={b.id} value={b.id}>{b.reference} ({b.guest.last_name})</option>)}
+                </select>
+                <select value={bellType} onChange={(e) => setBellType(e.target.value as typeof bellType)} className="rounded border border-border bg-surface px-2 py-1.5">
+                  <option value="airport_transfer">Airport Transfer</option>
+                  <option value="chauffeur_charter">Chauffeur Charter</option>
+                  <option value="luggage_storage">Luggage Vault</option>
+                  <option value="valet_parking">Valet Parking</option>
+                </select>
+                <input value={bellVehicle} onChange={(e) => setBellVehicle(e.target.value)} placeholder="Vehicle" className="rounded border border-border bg-surface px-2 py-1.5" />
+                <input value={bellDriver} onChange={(e) => setBellDriver(e.target.value)} placeholder="Chauffeur / Valet" className="rounded border border-border bg-surface px-2 py-1.5" />
+                <input value={bellFlight} onChange={(e) => setBellFlight(e.target.value)} placeholder="Flight / Tag #" className="rounded border border-border bg-surface px-2 py-1.5" />
+                <div className="flex gap-1.5">
+                  <input type="number" value={bellFee} onChange={(e) => setBellFee(e.target.value)} placeholder="Fee NGN" className="w-24 rounded border border-border bg-surface px-2 py-1.5 font-mono" />
+                  <Button type="submit" size="sm" loading={createLogisticsMut.isPending}>Dispatch</Button>
+                </div>
+              </form>
+
+              <div className="divide-y divide-border text-xs">
+                {(data?.concierge_services ?? []).map((srv) => (
+                  <div key={srv.uuid} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="font-semibold text-ink">
+                        <span className="font-mono text-champagne mr-2">{srv.ticket_number}</span>
+                        <span className="uppercase">{srv.service_type.replace('_', ' ')}</span>
+                        {srv.guest && <span className="ml-2 text-ink-secondary">· {srv.guest.first_name} {srv.guest.last_name}</span>}
+                      </div>
+                      <div className="text-ink-muted">
+                        {srv.vehicle_assigned || 'Concierge Desk'} {srv.driver_name ? `(${srv.driver_name})` : ''}
+                        {srv.flight_number ? ` · Flight ${srv.flight_number}` : ''}
+                        {srv.tag_numbers ? ` · Tags: ${srv.tag_numbers}` : ''}
+                        {Number(srv.fee_amount) > 0 ? ` · Fee: ${formatMoney(srv.fee_amount, currency)}` : ''}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge tone={srv.status === 'completed' ? 'success' : srv.status === 'dispatched' ? 'champagne' : 'info'}>{srv.status}</Badge>
+                      {srv.status !== 'dispatched' && srv.status !== 'completed' && (
+                        <Button size="sm" variant="outline" onClick={() => updateLogisticsMut.mutate({ uuid: srv.uuid, status: 'dispatched' })}>Dispatch</Button>
+                      )}
+                      {srv.status !== 'completed' && (
+                        <Button size="sm" onClick={() => updateLogisticsMut.mutate({ uuid: srv.uuid, status: 'completed' })}>Complete</Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </div>
         ) : tab === 'walkin' ? (
           <Card className="max-w-2xl p-6">
             <h2 className="flex items-center gap-2 font-serif text-2xl font-medium text-ink">
@@ -652,6 +1090,28 @@ export function FrontDeskPage() {
       >
         {activeBooking && (
           <div className="space-y-5 text-xs">
+            {/* Guest Preferences, Allergies, Privacy & Verified ID Download */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface-subtle p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {activeBooking.guest.is_vip && <Badge tone="champagne">VIP {activeBooking.guest.vip_tier}</Badge>}
+                {activeBooking.guest.incognito && <Badge tone="danger">Incognito / High Privacy</Badge>}
+                {activeBooking.wakeup_call_at && <Badge tone="info">Wake-Up {activeBooking.wakeup_call_at}</Badge>}
+                {(activeBooking.guest.allergies ?? []).length > 0 && (
+                  <Badge tone="warning">Allergies: {activeBooking.guest.allergies?.join(', ')}</Badge>
+                )}
+              </div>
+              {activeBooking.guest.id_document_uploaded && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => apiDownload(`/front-desk/guests/${activeBooking.guest.uuid}/id-document`, `id-${activeBooking.reference}`)}
+                >
+                  <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Download Verified ID</span>
+                </Button>
+              )}
+            </div>
+
             {/* Check-In action */}
             {['confirmed', 'pending_payment'].includes(activeBooking.status) && (
               <div className="rounded-control border border-border bg-surface-subtle p-4 space-y-3">
@@ -703,7 +1163,7 @@ export function FrontDeskPage() {
               </div>
             )}
 
-            {/* Folio & Cashless Settlement */}
+            {/* Folio & Full 5-Star Cashiering */}
             {activeBooking.primary_folio && (
               <div className="rounded-control border border-border p-4 space-y-3">
                 <div className="flex items-center justify-between">
@@ -715,13 +1175,105 @@ export function FrontDeskPage() {
                   </div>
                 </div>
 
-                <div className="flex gap-2">
-                  <input value={chargeDesc} onChange={(e) => setChargeDesc(e.target.value)} placeholder="Post extra charge (e.g. Dry cleaning)" className="flex-1 rounded-control border border-border bg-surface px-2.5 py-1.5" />
-                  <input type="number" value={chargePrice} onChange={(e) => setChargePrice(e.target.value)} placeholder="NGN" className="w-28 rounded-control border border-border bg-surface px-2.5 py-1.5" />
-                  <Button size="sm" variant="outline" disabled={!chargeDesc || !chargePrice} onClick={() => addChargeMut.mutate()}>
-                    <Plus className="h-3.5 w-3.5" /> Post
-                  </Button>
+                {/* Departmental Charge Post */}
+                <div className="grid gap-2 sm:grid-cols-4">
+                  <select value={chargeSource} onChange={(e) => setChargeSource(e.target.value as typeof chargeSource)} className="rounded-control border border-border bg-surface px-2 py-1.5">
+                    <option value="laundry">Valet / Laundry</option>
+                    <option value="minibar">Minibar</option>
+                    <option value="airport_pickup">Chauffeur / Transfer</option>
+                    <option value="spa">Spa Ritual</option>
+                    <option value="restaurant">Dining Room</option>
+                    <option value="late_checkout">Late Checkout</option>
+                    <option value="early_checkin">Early Check-In</option>
+                  </select>
+                  <input value={chargeDesc} onChange={(e) => setChargeDesc(e.target.value)} placeholder="Post extra charge (e.g. Dry cleaning)" className="sm:col-span-2 rounded-control border border-border bg-surface px-2.5 py-1.5" />
+                  <div className="flex gap-1.5">
+                    <input type="number" value={chargePrice} onChange={(e) => setChargePrice(e.target.value)} placeholder="NGN" className="w-24 rounded-control border border-border bg-surface px-2 py-1.5 font-mono" />
+                    <Button size="sm" variant="outline" disabled={!chargeDesc || !chargePrice} onClick={() => addChargeMut.mutate()}>
+                      <Plus className="h-3.5 w-3.5" /> Post
+                    </Button>
+                  </div>
                 </div>
+
+                {/* Itemized Folio Ledger + Void & Split */}
+                {(activeBooking.primary_folio.items ?? []).length > 0 && (
+                  <div className="space-y-1.5 border-t border-border pt-2">
+                    <div className="font-semibold uppercase tracking-label text-ink-muted">Itemized Folio Ledger</div>
+                    <div className="max-h-40 overflow-y-auto divide-y divide-border/60 rounded border border-border bg-surface px-2.5 py-1">
+                      {activeBooking.primary_folio.items?.map((item) => (
+                        <div key={item.uuid} className="flex items-center justify-between gap-2 py-1.5">
+                          <label className="flex items-center gap-2 min-w-0">
+                            {!item.is_voided && hasPermission('folios.transfer') && (
+                              <input
+                                type="checkbox"
+                                checked={splitItemIds.includes(item.id)}
+                                onChange={(e) =>
+                                  setSplitItemIds((prev) =>
+                                    e.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id)
+                                  )
+                                }
+                              />
+                            )}
+                            <span className={`truncate ${item.is_voided ? 'line-through text-ink-muted' : 'text-ink'}`}>
+                              [{item.source_type}] {item.description}
+                            </span>
+                          </label>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-mono tabular-nums">{formatMoney(item.total_amount, currency)}</span>
+                            {!item.is_voided && hasPermission('folios.void_item') && (
+                              <Button size="sm" variant="ghost" onClick={() => voidItemMut.mutate(item.uuid)}>Void</Button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Manager Cashiering Controls: Discount, Rate Override, Split Folio */}
+                {(hasPermission('folios.discount') || hasPermission('folios.void_item') || hasPermission('folios.transfer') || hasPermission('payments.refund')) && (
+                  <div className="space-y-2 rounded-control border border-border bg-surface-subtle p-3">
+                    <div className="font-semibold text-ink">Manager Cashiering &amp; Audit Controls</div>
+                    <input
+                      value={cashierReason}
+                      onChange={(e) => setCashierReason(e.target.value)}
+                      placeholder="Audit reason (required for void, discount, rate override, refund)"
+                      className="w-full rounded border border-border bg-surface px-2.5 py-1.5"
+                    />
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {hasPermission('folios.discount') && (
+                        <div className="flex gap-1.5">
+                          <input type="number" value={discountAmount} onChange={(e) => setDiscountAmount(e.target.value)} placeholder="Discount NGN" className="flex-1 rounded border border-border bg-surface px-2 py-1 font-mono" />
+                          <Button size="sm" variant="outline" disabled={!discountAmount} onClick={() => discountMut.mutate()}>Apply Discount</Button>
+                        </div>
+                      )}
+                      {hasPermission('admin.rates') && (
+                        <div className="flex gap-1.5">
+                          <input type="number" value={rateOverrideVal} onChange={(e) => setRateOverrideVal(e.target.value)} placeholder="New rate/night" className="flex-1 rounded border border-border bg-surface px-2 py-1 font-mono" />
+                          <Button size="sm" variant="outline" disabled={!rateOverrideVal} onClick={() => rateOverrideMut.mutate()}>Override Rate</Button>
+                        </div>
+                      )}
+                    </div>
+                    {splitItemIds.length > 0 && hasPermission('folios.transfer') && (
+                      <div className="flex gap-1.5">
+                        <input value={splitCorpName} onChange={(e) => setSplitCorpName(e.target.value)} placeholder="Corporate account name (e.g. Zenith Bank)" className="flex-1 rounded border border-border bg-surface px-2 py-1" />
+                        <Button size="sm" onClick={() => splitFolioMut.mutate()}>Split {splitItemIds.length} Item(s) to Ledger</Button>
+                      </div>
+                    )}
+                    {(activeBooking.primary_folio.payments ?? []).filter((p) => p.status === 'paid').map((pay) => (
+                      <div key={pay.uuid} className="flex items-center justify-between border-t border-border/60 pt-1.5">
+                        <span className="font-mono text-ink-muted">
+                          {pay.payment_reference} ({pay.method}) · {formatMoney(pay.amount, currency)}
+                        </span>
+                        {hasPermission('payments.refund') && (
+                          <Button size="sm" variant="outline" onClick={() => refundMut.mutate({ paymentUuid: pay.uuid, amount: Number(pay.amount) })}>
+                            Issue Cashless Refund
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {Number(activeBooking.primary_folio.balance) > 0 && (
                   <CashlessPaymentWidget

@@ -29,8 +29,9 @@ class ManagementController extends Controller
 
         $from = $request->input('from', now()->subDays(30)->toDateString());
         $to = $request->input('to', now()->toDateString());
+        $auditDate = $request->input('audit_date', now()->toDateString());
 
-        $metrics = $this->reports->managementDashboardMetrics($from, $to);
+        $metrics = $this->reports->managementDashboardMetrics($from, $to, $auditDate);
         $metrics['night_audits'] = NightAudit::with('closedBy:id,name')->orderByDesc('audit_date')->limit(14)->get();
 
         return ApiResponse::success($metrics);

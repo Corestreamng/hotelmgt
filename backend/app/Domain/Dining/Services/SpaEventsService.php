@@ -46,11 +46,15 @@ class SpaEventsService
                 'start_time' => $data['start_time'],
                 'end_time' => $data['end_time'],
                 'participants' => (int) ($data['participants'] ?? 1),
+                'setup_style' => $data['setup_style'] ?? null,
+                'av_requirements' => $data['av_requirements'] ?? null,
+                'catering_menu' => $data['catering_menu'] ?? null,
                 'status' => 'confirmed',
                 'price' => (float) $data['price'],
                 'deposit_amount' => (float) ($data['deposit_amount'] ?? 0),
                 'charge_method' => $chargeMethod,
                 'notes' => $data['notes'] ?? null,
+                'beo_notes' => $data['beo_notes'] ?? null,
             ]);
 
             if ($booking?->primaryFolio) {

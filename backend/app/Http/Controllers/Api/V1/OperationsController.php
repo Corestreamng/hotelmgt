@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Domain\Billing\Services\FolioService;
 use App\Domain\Dining\Models\Order;
 use App\Domain\Dining\Models\Outlet;
 use App\Domain\Dining\Models\ServicesBooking;
 use App\Domain\Dining\Services\DiningOrderService;
 use App\Domain\Dining\Services\SpaEventsService;
+use App\Domain\Housekeeping\Models\EngineeringAsset;
 use App\Domain\Housekeeping\Models\HousekeepingTask;
 use App\Domain\Housekeeping\Models\InventoryItem;
+use App\Domain\Housekeeping\Models\LostAndFoundItem;
 use App\Domain\Housekeeping\Models\MaintenanceTicket;
 use App\Domain\Housekeeping\Models\PurchaseOrder;
 use App\Domain\Housekeeping\Models\Supplier;
@@ -16,6 +19,7 @@ use App\Domain\Housekeeping\Services\HousekeepingService;
 use App\Domain\Housekeeping\Services\InventoryService;
 use App\Domain\Housekeeping\Services\MaintenanceService;
 use App\Domain\Reservations\Models\Booking;
+use App\Domain\Reservations\Models\ConciergeService;
 use App\Domain\Reservations\Models\Room;
 use App\Domain\Shared\Http\ApiResponse;
 use App\Domain\Staff\Models\Notification;
@@ -25,6 +29,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 
 class OperationsController extends Controller
 {
@@ -33,7 +38,8 @@ class OperationsController extends Controller
         private readonly MaintenanceService $maintenanceService,
         private readonly DiningOrderService $diningService,
         private readonly SpaEventsService $spaService,
-        private readonly InventoryService $inventoryService
+        private readonly InventoryService $inventoryService,
+        private readonly FolioService $folioService
     ) {}
 
     public function housekeepingBoard(Request $request): JsonResponse
@@ -48,8 +54,139 @@ class OperationsController extends Controller
             ->get();
 
         $rooms = Room::with('roomType:id,name')->orderBy('floor')->orderBy('number')->get();
+        $lostAndFound = LostAndFoundItem::with(['room:id,number', 'guest:id,first_name,last_name', 'foundBy:id,name'])
+            ->orderByDesc('found_at')
+            ->limit(30)
+            ->get();
 
-        return ApiResponse::success(['tasks' => $tasks, 'rooms' => $rooms]);
+        $inHouseStays = Booking::with(['guest:id,first_name,last_name', 'bookingRooms.room:id,number', 'primaryFolio:id,uuid,folio_number'])
+            ->where('status', 'checked_in')
+            ->get()
+            ->map(fn ($b) => [
+                'booking_id' => $b->id,
+                'reference' => $b->reference,
+                'guest_name' => $b->guest?->full_name,
+                'room_id' => $b->bookingRooms->first()?->room_id,
+                'room_number' => $b->bookingRooms->first()?->room?->number,
+                'folio_uuid' => $b->primaryFolio?->uuid,
+            ]);
+
+        return ApiResponse::success([
+            'tasks' => $tasks,
+            'rooms' => $rooms,
+            'lost_and_found' => $lostAndFound,
+            'in_house_stays' => $inHouseStays,
+        ]);
+    }
+
+    public function generateDailyHousekeepingTasks(Request $request): JsonResponse
+    {
+        Gate::authorize('create', HousekeepingTask::class);
+
+        $inHouseBookings = Booking::with('bookingRooms.room')->where('status', 'checked_in')->get();
+        $createdCount = 0;
+
+        foreach ($inHouseBookings as $booking) {
+            foreach ($booking->bookingRooms as $br) {
+                if (! $br->room) {
+                    continue;
+                }
+                $alreadyToday = HousekeepingTask::where('room_id', $br->room->id)
+                    ->whereDate('created_at', today())
+                    ->whereIn('status', ['pending', 'in_progress'])
+                    ->exists();
+                if (! $alreadyToday) {
+                    $this->housekeepingService->createTask([
+                        'room_id' => $br->room->id,
+                        'booking_id' => $booking->id,
+                        'task_type' => $request->input('task_type', 'stayover_turn'),
+                        'priority' => $booking->guest?->is_vip ? 'high' : 'normal',
+                        'linen_notes' => 'Scheduled daily 5-star stayover refresh & amenity replenishment.',
+                    ], $request->user());
+                    $createdCount++;
+                }
+            }
+        }
+
+        return ApiResponse::success(['created_count' => $createdCount], "{$createdCount} daily suite turn task(s) dispatched.", 201);
+    }
+
+    public function postMinibarCharge(Request $request): JsonResponse
+    {
+        if (! $request->user()->can('housekeeping.update') && ! $request->user()->can('folios.charge')) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'booking_id' => ['required', 'integer', 'exists:bookings,id'],
+            'description' => ['required', 'string', 'max:200'],
+            'amount' => ['required', 'numeric', 'min:500'],
+            'source_type' => ['nullable', 'in:minibar,laundry'],
+        ]);
+
+        $booking = Booking::with('primaryFolio')->findOrFail($validated['booking_id']);
+        if (! $booking->primaryFolio) {
+            return ApiResponse::error('No open folio found for this stay.', 422);
+        }
+
+        $item = $this->folioService->addCharge(
+            $booking->primaryFolio,
+            $validated['source_type'] ?? 'minibar',
+            $validated['description'],
+            1,
+            (float) $validated['amount'],
+            $request->user(),
+            $booking->id
+        );
+
+        return ApiResponse::success($item, 'Itemized minibar/valet charge posted to guest folio.', 201);
+    }
+
+    public function createLostAndFound(Request $request): JsonResponse
+    {
+        if (! $request->user()->can('housekeeping.view') && ! $request->user()->can('bookings.manage')) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'room_id' => ['nullable', 'integer', 'exists:rooms,id'],
+            'description' => ['required', 'string', 'max:200'],
+            'location_found' => ['required', 'string', 'max:140'],
+            'storage_location' => ['nullable', 'string', 'max:120'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $item = LostAndFoundItem::create([
+            ...$validated,
+            'item_code' => 'LNF-'.now()->format('Ymd').'-'.strtoupper(Str::random(4)),
+            'found_by_user_id' => $request->user()->id,
+            'found_at' => now(),
+            'storage_location' => $validated['storage_location'] ?? 'Executive Housekeeping Vault B2',
+            'status' => 'logged',
+        ]);
+
+        return ApiResponse::success($item->load(['room:id,number', 'foundBy:id,name']), 'Lost & found item logged into vault.', 201);
+    }
+
+    public function updateLostAndFound(string $uuid, Request $request): JsonResponse
+    {
+        if (! $request->user()->can('housekeeping.update') && ! $request->user()->can('bookings.manage')) {
+            abort(403);
+        }
+
+        $item = LostAndFoundItem::where('uuid', $uuid)->firstOrFail();
+        $validated = $request->validate([
+            'status' => ['required', 'in:logged,claimed,dispatched,disposed'],
+            'claimed_by_name' => ['nullable', 'string', 'max:140'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $item->update([
+            ...$validated,
+            'claimed_at' => in_array($validated['status'], ['claimed', 'dispatched'], true) ? now() : $item->claimed_at,
+        ]);
+
+        return ApiResponse::success($item->fresh(['room:id,number', 'foundBy:id,name']), 'Lost & found item updated.');
     }
 
     public function createHousekeepingTask(Request $request): JsonResponse
@@ -184,13 +321,15 @@ class OperationsController extends Controller
             ];
         });
 
-        $inHouseStays = Booking::with(['guest:id,first_name,last_name', 'bookingRooms.room:id,number'])
+        $inHouseStays = Booking::with(['guest:id,first_name,last_name,preferences,allergies', 'bookingRooms.room:id,number'])
             ->where('status', 'checked_in')
             ->get()
             ->map(fn ($b) => [
                 'booking_id' => $b->id,
                 'reference' => $b->reference,
                 'guest_name' => $b->guest?->full_name,
+                'allergies' => $b->guest?->allergies ?? [],
+                'dietary' => $b->guest?->preferences['dietary'] ?? null,
                 'room_id' => $b->bookingRooms->first()?->room_id,
                 'room_number' => $b->bookingRooms->first()?->room?->number,
             ]);
@@ -268,14 +407,174 @@ class OperationsController extends Controller
             'scheduled_date' => ['required', 'date'],
             'start_time' => ['required', 'string', 'max:10'],
             'end_time' => ['required', 'string', 'max:10'],
-            'participants' => ['nullable', 'integer', 'min:1', 'max:120'],
+            'participants' => ['nullable', 'integer', 'min:1', 'max:250'],
+            'setup_style' => ['nullable', 'string', 'max:80'],
+            'av_requirements' => ['nullable', 'string', 'max:200'],
+            'catering_menu' => ['nullable', 'string', 'max:200'],
             'price' => ['required', 'numeric', 'min:0'],
             'deposit_amount' => ['nullable', 'numeric', 'min:0'],
             'charge_method' => ['required', 'in:room_folio,card_online,bank_transfer'],
             'notes' => ['nullable', 'string', 'max:500'],
+            'beo_notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        return ApiResponse::success($this->spaService->bookService($validated, $request->user()), 'Service scheduled.', 201);
+        return ApiResponse::success($this->spaService->bookService($validated, $request->user()), 'Service / BEO scheduled.', 201);
+    }
+
+    public function updateServiceBooking(string $uuid, Request $request): JsonResponse
+    {
+        if (! $request->user()->can('spa_events.manage') && ! $request->user()->can('spa_events.book')) {
+            abort(403);
+        }
+
+        $srv = ServicesBooking::where('uuid', $uuid)->firstOrFail();
+        $validated = $request->validate([
+            'status' => ['sometimes', 'in:pending,confirmed,in_progress,completed,cancelled'],
+            'therapist_or_resource' => ['sometimes', 'string', 'max:120'],
+            'setup_style' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'av_requirements' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'catering_menu' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'beo_notes' => ['sometimes', 'nullable', 'string', 'max:1000'],
+        ]);
+
+        $srv->update($validated);
+
+        return ApiResponse::success($srv->fresh(['guest:id,first_name,last_name', 'booking:id,reference', 'outlet:id,name']), 'Service / BEO updated.');
+    }
+
+    public function assetsIndex(Request $request): JsonResponse
+    {
+        if (! $request->user()->can('maintenance.view')) {
+            abort(403);
+        }
+
+        return ApiResponse::success(EngineeringAsset::orderBy('category')->orderBy('asset_code')->get());
+    }
+
+    public function createAsset(Request $request): JsonResponse
+    {
+        if (! $request->user()->can('maintenance.create') && ! $request->user()->can('maintenance.resolve')) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:140'],
+            'category' => ['required', 'in:hvac,elevator,power_gen,water_plant,pool_spa,life_safety,kitchen_equipment,it_network'],
+            'location' => ['required', 'string', 'max:140'],
+            'manufacturer' => ['nullable', 'string', 'max:120'],
+            'serial_number' => ['nullable', 'string', 'max:100'],
+            'reading_metric' => ['nullable', 'string', 'max:140'],
+            'next_service_due_at' => ['nullable', 'date'],
+        ]);
+
+        $asset = EngineeringAsset::create([
+            ...$validated,
+            'asset_code' => 'AST-'.strtoupper(Str::random(5)),
+            'status' => 'operational',
+            'last_serviced_at' => today(),
+        ]);
+
+        return ApiResponse::success($asset, 'Engineering plant asset registered.', 201);
+    }
+
+    public function updateAsset(string $uuid, Request $request): JsonResponse
+    {
+        if (! $request->user()->can('maintenance.resolve')) {
+            abort(403);
+        }
+
+        $asset = EngineeringAsset::where('uuid', $uuid)->firstOrFail();
+        $validated = $request->validate([
+            'status' => ['sometimes', 'in:operational,attention_required,under_maintenance,offline'],
+            'reading_metric' => ['sometimes', 'nullable', 'string', 'max:140'],
+            'last_serviced_at' => ['sometimes', 'nullable', 'date'],
+            'next_service_due_at' => ['sometimes', 'nullable', 'date'],
+            'notes' => ['sometimes', 'nullable', 'string', 'max:500'],
+        ]);
+
+        $asset->update($validated);
+
+        return ApiResponse::success($asset->fresh(), 'Preventive maintenance telemetry logged.');
+    }
+
+    public function conciergeLogisticsIndex(Request $request): JsonResponse
+    {
+        if (! $request->user()->can('bookings.view_any') && ! $request->user()->can('staff.view')) {
+            abort(403);
+        }
+
+        return ApiResponse::success(
+            ConciergeService::with(['guest:id,first_name,last_name', 'booking:id,reference', 'assignedUser:id,name'])
+                ->orderByDesc('created_at')
+                ->limit(50)
+                ->get()
+        );
+    }
+
+    public function createConciergeService(Request $request): JsonResponse
+    {
+        if (! $request->user()->can('bookings.manage') && ! $request->user()->can('bookings.view_own')) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'booking_id' => ['nullable', 'integer', 'exists:bookings,id'],
+            'guest_id' => ['nullable', 'integer', 'exists:guests,id'],
+            'service_type' => ['required', 'in:airport_transfer,chauffeur_charter,luggage_storage,valet_parking,butler_request,external_reservation'],
+            'flight_number' => ['nullable', 'string', 'max:30'],
+            'vehicle_assigned' => ['nullable', 'string', 'max:100'],
+            'driver_name' => ['nullable', 'string', 'max:100'],
+            'luggage_count' => ['nullable', 'integer', 'min:0', 'max:30'],
+            'tag_numbers' => ['nullable', 'string', 'max:120'],
+            'scheduled_at' => ['nullable', 'date'],
+            'pickup_location' => ['nullable', 'string', 'max:160'],
+            'dropoff_location' => ['nullable', 'string', 'max:160'],
+            'fee_amount' => ['nullable', 'numeric', 'min:0'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $booking = ! empty($validated['booking_id']) ? Booking::with('primaryFolio')->find($validated['booking_id']) : null;
+        $srv = ConciergeService::create([
+            ...$validated,
+            'ticket_number' => 'CON-'.now()->format('Ymd').'-'.strtoupper(Str::random(4)),
+            'guest_id' => $validated['guest_id'] ?? $booking?->guest_id ?? $request->user()->guestProfile?->id,
+            'luggage_count' => $validated['luggage_count'] ?? 0,
+            'status' => 'scheduled',
+        ]);
+
+        if ($booking?->primaryFolio && (float) ($validated['fee_amount'] ?? 0) > 0) {
+            $this->folioService->addCharge(
+                $booking->primaryFolio,
+                'airport_pickup',
+                ucwords(str_replace('_', ' ', $srv->service_type))." ({$srv->ticket_number})",
+                1,
+                (float) $validated['fee_amount'],
+                $request->user(),
+                $srv->id
+            );
+        }
+
+        return ApiResponse::success($srv->load(['guest:id,first_name,last_name', 'booking:id,reference']), 'Bell desk / chauffeur dispatch logged.', 201);
+    }
+
+    public function updateConciergeService(string $uuid, Request $request): JsonResponse
+    {
+        if (! $request->user()->can('bookings.manage')) {
+            abort(403);
+        }
+
+        $srv = ConciergeService::where('uuid', $uuid)->firstOrFail();
+        $validated = $request->validate([
+            'status' => ['sometimes', 'in:scheduled,dispatched,in_progress,stored,completed,cancelled'],
+            'vehicle_assigned' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'driver_name' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'tag_numbers' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'notes' => ['sometimes', 'nullable', 'string', 'max:500'],
+        ]);
+
+        $srv->update($validated);
+
+        return ApiResponse::success($srv->fresh(['guest:id,first_name,last_name', 'booking:id,reference']), 'Concierge dispatch updated.');
     }
 
     public function inventoryIndex(Request $request): JsonResponse

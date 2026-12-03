@@ -34,6 +34,11 @@ interface ServiceDto {
   scheduled_date: string;
   start_time: string;
   end_time: string;
+  participants: number;
+  setup_style?: string | null;
+  av_requirements?: string | null;
+  catering_menu?: string | null;
+  beo_notes?: string | null;
   status: string;
   price: string;
 }
@@ -56,7 +61,7 @@ interface ShiftResponseDto {
   staff: Array<{ id: number; name: string; department: string | null; email: string }>;
 }
 
-const RESOURCES = ['Soraia Mendes', 'Amara Diallo', 'Kofi Mensah', 'Bourdillon Boardroom I', 'Aurelia Ballroom'];
+const RESOURCES = ['Soraia Mendes', 'Amara Diallo', 'Kofi Mensah', 'Boardroom I', 'The Pavilion Ballroom'];
 const DAYS = Array.from({ length: 4 }, (_, i) => new Date(Date.now() + i * 86400000).toISOString().slice(0, 10));
 
 export function OperationsHubPage() {
@@ -64,6 +69,16 @@ export function OperationsHubPage() {
   const qc = useQueryClient();
   const [banner, setBanner] = useState<string | null>(null);
   const [lowStockOnly, setLowStockOnly] = useState(false);
+
+  // BEO / Event Booking state
+  const [beoName, setBeoName] = useState('');
+  const [beoCat, setBeoCat] = useState<'spa' | 'event' | 'meeting_room'>('event');
+  const [beoRes, setBeoRes] = useState('Boardroom I');
+  const [beoDate, setBeoDate] = useState(new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10));
+  const [beoSetup, setBeoSetup] = useState('Rounds of 8');
+  const [beoAv, setBeoAv] = useState('Telepresence 4K + Dual Wireless Mics');
+  const [beoCatering, setBeoCatering] = useState('Veranda Canape & Working Lunch');
+  const [beoPrice, setBeoPrice] = useState('450000');
 
   // PO Form
   const [poSupplier, setPoSupplier] = useState('');
@@ -183,6 +198,38 @@ export function OperationsHubPage() {
     onSuccess: () => refreshAll('Shift attendance / handover saved.'),
   });
 
+  const createBeo = useMutation({
+    mutationFn: () =>
+      apiRequest('/operations/services', {
+        method: 'POST',
+        body: JSON.stringify({
+          category: beoCat,
+          service_name: beoName,
+          therapist_or_resource: beoRes,
+          scheduled_date: beoDate,
+          start_time: '09:00',
+          end_time: '17:00',
+          participants: beoCat === 'spa' ? 1 : 20,
+          setup_style: beoSetup,
+          av_requirements: beoAv,
+          catering_menu: beoCatering,
+          price: Number(beoPrice),
+          deposit_amount: Math.round(Number(beoPrice) * 0.5),
+          charge_method: 'bank_transfer',
+        }),
+      }),
+    onSuccess: () => {
+      setBeoName('');
+      refreshAll('Spa / Banquet Event Order scheduled onto calendar.');
+    },
+  });
+
+  const updateServiceStatus = useMutation({
+    mutationFn: ({ uuid, status }: { uuid: string; status: string }) =>
+      apiRequest(`/operations/services/${uuid}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+    onSuccess: () => refreshAll('Event / Therapist session status updated.'),
+  });
+
   const visibleItems = (inventory?.items ?? []).filter((it) => !lowStockOnly || Number(it.current_stock) <= Number(it.reorder_level));
 
   return (
@@ -237,12 +284,70 @@ export function OperationsHubPage() {
           </div>
           <div className="divide-y divide-border text-xs pt-2">
             {services.map((s) => (
-              <div key={s.uuid} className="py-2 flex items-center justify-between gap-2">
-                <span><Sparkles className="inline h-3.5 w-3.5 text-champagne mr-1" /> <strong>{s.service_name}</strong> &middot; {s.scheduled_date.slice(0, 10)} {s.start_time}–{s.end_time} ({s.therapist_or_resource})</span>
-                <span className="font-mono tabular-nums">{formatMoney(s.price, currency)}</span>
+              <div key={s.uuid} className="py-3 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    <Sparkles className="inline h-3.5 w-3.5 text-champagne mr-1" />
+                    <strong className="font-mono text-champagne mr-1">{s.reference}</strong>
+                    <strong>{s.service_name}</strong> &middot; {s.scheduled_date.slice(0, 10)} {s.start_time}–{s.end_time} ({s.therapist_or_resource})
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Badge tone={s.status === 'completed' || s.status === 'confirmed' ? 'success' : 'warning'}>{s.status}</Badge>
+                    <span className="font-mono tabular-nums">{formatMoney(s.price, currency)}</span>
+                    {hasPermission('spa_events.manage') && (
+                      <select
+                        aria-label={`Status for ${s.reference}`}
+                        value={s.status}
+                        onChange={(e) => updateServiceStatus.mutate({ uuid: s.uuid, status: e.target.value })}
+                        className="rounded border border-border bg-surface px-1.5 py-0.5 text-[11px]"
+                      >
+                        <option value="pending">Pending</option>
+                        <option value="confirmed">Confirmed</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="completed">Completed</option>
+                      </select>
+                    )}
+                  </div>
+                </div>
+                {(s.setup_style || s.av_requirements || s.catering_menu || s.beo_notes) && (
+                  <div className="rounded bg-surface-subtle p-2 text-[11px] text-ink-secondary space-y-0.5">
+                    {s.setup_style && <div><strong>BEO Setup ({s.participants} pax):</strong> {s.setup_style}</div>}
+                    {s.av_requirements && <div><strong>AV &amp; Production:</strong> {s.av_requirements}</div>}
+                    {s.catering_menu && <div><strong>Culinary BEO:</strong> {s.catering_menu}</div>}
+                    {s.beo_notes && <div className="text-ink-muted">{s.beo_notes}</div>}
+                  </div>
+                )}
               </div>
             ))}
           </div>
+
+          {hasPermission('spa_events.book') && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                createBeo.mutate();
+              }}
+              className="grid gap-2 sm:grid-cols-4 rounded-control border border-border bg-surface-subtle p-3 text-xs"
+            >
+              <input required value={beoName} onChange={(e) => setBeoName(e.target.value)} placeholder="New BEO / Ritual title" className="sm:col-span-2 rounded border border-border bg-surface px-2.5 py-1.5" />
+              <select value={beoCat} onChange={(e) => setBeoCat(e.target.value as typeof beoCat)} className="rounded border border-border bg-surface px-2 py-1.5">
+                <option value="event">Gala / Ballroom Event</option>
+                <option value="meeting_room">Executive Boardroom</option>
+                <option value="spa">Botanical Spa Ritual</option>
+              </select>
+              <select value={beoRes} onChange={(e) => setBeoRes(e.target.value)} className="rounded border border-border bg-surface px-2 py-1.5">
+                {RESOURCES.map((r) => <option key={r} value={r}>{r}</option>)}
+              </select>
+              <input type="date" value={beoDate} onChange={(e) => setBeoDate(e.target.value)} className="rounded border border-border bg-surface px-2 py-1.5" />
+              <input value={beoSetup} onChange={(e) => setBeoSetup(e.target.value)} placeholder="Setup style" className="rounded border border-border bg-surface px-2 py-1.5" />
+              <input value={beoAv} onChange={(e) => setBeoAv(e.target.value)} placeholder="AV specification" className="rounded border border-border bg-surface px-2 py-1.5" />
+              <div className="flex gap-2">
+                <input type="number" value={beoPrice} onChange={(e) => setBeoPrice(e.target.value)} placeholder="Fee NGN" className="w-28 rounded border border-border bg-surface px-2 py-1.5 font-mono" />
+                <Button type="submit" size="sm" loading={createBeo.isPending} className="flex-1">Create BEO</Button>
+              </div>
+              <input value={beoCatering} onChange={(e) => setBeoCatering(e.target.value)} placeholder="Catering & dietary notes" className="sm:col-span-4 rounded border border-border bg-surface px-2.5 py-1.5" />
+            </form>
+          )}
         </Card>
 
         {/* Staff Rosters, Attendance & Handover */}

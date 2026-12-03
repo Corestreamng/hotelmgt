@@ -83,6 +83,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::post('/bookings/{uuid}/concierge/read', [FrontDeskController::class, 'markConciergeRead']);
             Route::get('/guests', [FrontDeskController::class, 'guests']);
             Route::patch('/guests/{uuid}', [FrontDeskController::class, 'updateGuest']);
+            Route::get('/guests/{uuid}/id-document', [FrontDeskController::class, 'downloadGuestIdDocument']);
+            Route::post('/group-blocks', [FrontDeskController::class, 'createGroupBlock']);
+            Route::post('/group-blocks/{uuid}/pickup', [FrontDeskController::class, 'pickupGroupBlock']);
         });
 
         // Billing, folios, cashless payments & receipts
@@ -103,12 +106,23 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::prefix('operations')->group(function () {
             Route::get('/housekeeping', [OperationsController::class, 'housekeepingBoard']);
             Route::post('/housekeeping', [OperationsController::class, 'createHousekeepingTask']);
+            Route::post('/housekeeping/generate-daily', [OperationsController::class, 'generateDailyHousekeepingTasks']);
+            Route::post('/housekeeping/minibar-charge', [OperationsController::class, 'postMinibarCharge']);
             Route::patch('/housekeeping/{uuid}', [OperationsController::class, 'updateHousekeepingTask']);
             Route::patch('/rooms/{uuid}/status', [OperationsController::class, 'updateRoomStatus']);
+            Route::post('/lost-and-found', [OperationsController::class, 'createLostAndFound']);
+            Route::patch('/lost-and-found/{uuid}', [OperationsController::class, 'updateLostAndFound']);
 
             Route::get('/maintenance', [OperationsController::class, 'maintenanceTickets']);
             Route::post('/maintenance', [OperationsController::class, 'createMaintenanceTicket']);
             Route::patch('/maintenance/{uuid}', [OperationsController::class, 'updateMaintenanceTicket']);
+            Route::get('/assets', [OperationsController::class, 'assetsIndex']);
+            Route::post('/assets', [OperationsController::class, 'createAsset']);
+            Route::patch('/assets/{uuid}', [OperationsController::class, 'updateAsset']);
+
+            Route::get('/concierge-logistics', [OperationsController::class, 'conciergeLogisticsIndex']);
+            Route::post('/concierge-logistics', [OperationsController::class, 'createConciergeService']);
+            Route::patch('/concierge-logistics/{uuid}', [OperationsController::class, 'updateConciergeService']);
 
             Route::get('/dining', [OperationsController::class, 'restaurantQueue']);
             Route::post('/dining/orders', [OperationsController::class, 'createOrder']);
@@ -116,6 +130,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
 
             Route::get('/services', [OperationsController::class, 'serviceBookings']);
             Route::post('/services', [OperationsController::class, 'createServiceBooking']);
+            Route::patch('/services/{uuid}', [OperationsController::class, 'updateServiceBooking']);
 
             Route::get('/inventory', [OperationsController::class, 'inventoryIndex']);
             Route::post('/inventory/{uuid}/adjust', [OperationsController::class, 'adjustInventory']);

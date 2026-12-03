@@ -97,6 +97,11 @@ class BookingService
 
             $guest = $this->resolveOrCreateGuest($data['guest'], $actor);
             $pricing = $this->availabilityService->calculateStayPricing($roomType, $checkIn, $checkOut, $ratePlan);
+            if (! empty($data['agreed_nightly_rate']) && (float) $data['agreed_nightly_rate'] > 0) {
+                $agreed = round((float) $data['agreed_nightly_rate'], 2);
+                $pricing['average_nightly_rate'] = $agreed;
+                $pricing['room_subtotal'] = round($agreed * $nights, 2);
+            }
 
             $extrasInput = $data['extras'] ?? [];
             $selectedExtras = [];
@@ -257,6 +262,9 @@ class BookingService
                 'nationality' => $payload['nationality'] ?? $guest->nationality,
                 'preferences' => array_merge($guest->preferences ?? [], $payload['preferences'] ?? []),
             ];
+            if (array_key_exists('allergies', $payload) && is_array($payload['allergies'])) {
+                $guestUpdates['allergies'] = $payload['allergies'];
+            }
             if (! empty($payload['id_document_path'])) {
                 $guestUpdates['id_document_path'] = $payload['id_document_path'];
                 $guestUpdates['id_document_uploaded_at'] = now();
@@ -265,6 +273,7 @@ class BookingService
 
             $booking->update([
                 'arrival_time' => $payload['arrival_time'] ?? $booking->arrival_time,
+                'wakeup_call_at' => $payload['wakeup_call_at'] ?? $booking->wakeup_call_at,
                 'special_requests' => $payload['special_requests'] ?? $booking->special_requests,
                 'digital_check_in_completed_at' => now(),
             ]);

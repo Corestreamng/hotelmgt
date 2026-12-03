@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Award,
   BedDouble,
+  Car,
   CheckCircle2,
+  Clock,
   Download,
   KeyRound,
   MessageSquare,
@@ -44,6 +46,18 @@ interface GuestDashboardDto {
     digital_key_code: string | null;
     digital_check_in_completed_at: string | null;
     arrival_time: string | null;
+    wakeup_call_at?: string | null;
+    concierge_services?: Array<{
+      uuid: string;
+      ticket_number: string;
+      service_type: string;
+      flight_number: string | null;
+      vehicle_assigned: string | null;
+      driver_name: string | null;
+      tag_numbers: string | null;
+      status: string;
+      fee_amount: string;
+    }>;
     booking_rooms: Array<{
       room?: { number: string; floor: number; status: string };
       room_type?: { name: string; bed_configuration: string };
@@ -91,6 +105,11 @@ export function GuestPortalPage() {
   const [prefPillow, setPrefPillow] = useState('Firm Buckwheat');
   const [prefFloor, setPrefFloor] = useState('High Floor');
   const [prefDietary, setPrefDietary] = useState('None');
+  const [prefAllergies, setPrefAllergies] = useState('');
+  const [wakeupCallAt, setWakeupCallAt] = useState('07:00');
+  const [transferType, setTransferType] = useState<'airport_transfer' | 'chauffeur_charter' | 'valet_parking'>('airport_transfer');
+  const [transferFlight, setTransferFlight] = useState('');
+  const [transferNote, setTransferNote] = useState('');
   const [chatBody, setChatBody] = useState('');
   const [hkNotes, setHkNotes] = useState('Fresh bath towels and lavender pillow mist');
   const [mntTitle, setMntTitle] = useState('');
@@ -126,7 +145,11 @@ export function GuestPortalPage() {
       form.append('id_type', idType);
       form.append('id_number', idNumber);
       form.append('arrival_time', arrivalTime);
+      if (wakeupCallAt) form.append('wakeup_call_at', wakeupCallAt);
       form.append('preferences', JSON.stringify({ pillow: prefPillow, floor: prefFloor, dietary: prefDietary }));
+      if (prefAllergies.trim()) {
+        form.append('allergies', JSON.stringify(prefAllergies.split(',').map((a) => a.trim()).filter(Boolean)));
+      }
       if (idFile) form.append('id_document', idFile);
       return apiRequest(`/guest/stays/${activeStay?.uuid}/digital-checkin`, {
         method: 'POST',
@@ -195,6 +218,25 @@ export function GuestPortalPage() {
   const markRead = useMutation({
     mutationFn: () => apiRequest(`/guest/stays/${activeStay?.uuid}/concierge/read`, { method: 'POST' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['guest-dashboard'] }),
+  });
+
+  const requestLogistics = useMutation({
+    mutationFn: () =>
+      apiRequest('/operations/concierge-logistics', {
+        method: 'POST',
+        body: JSON.stringify({
+          booking_id: activeStay?.id,
+          service_type: transferType,
+          flight_number: transferFlight || undefined,
+          notes: transferNote || undefined,
+          fee_amount: transferType === 'airport_transfer' ? 85000 : transferType === 'chauffeur_charter' ? 210000 : 0,
+        }),
+      }),
+    onSuccess: () => {
+      setTransferFlight('');
+      setTransferNote('');
+      refresh('Chauffeur & valet concierge request logged for your suite.');
+    },
   });
 
   const submitReview = useMutation({
@@ -373,6 +415,16 @@ export function GuestPortalPage() {
                             <input id="dci-diet" value={prefDietary} onChange={(e) => setPrefDietary(e.target.value)} className="mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-2 text-xs" />
                           </div>
                         </div>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div>
+                            <label htmlFor="dci-allergies" className="block text-xs text-ink-muted">Allergies (comma-separated, shared with Veranda Kitchen)</label>
+                            <input id="dci-allergies" value={prefAllergies} onChange={(e) => setPrefAllergies(e.target.value)} placeholder="e.g. Shellfish, Tree Nuts" className="mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-2 text-xs" />
+                          </div>
+                          <div>
+                            <label htmlFor="dci-wake" className="block text-xs text-ink-muted">Morning Wake-Up Call</label>
+                            <input id="dci-wake" type="time" value={wakeupCallAt} onChange={(e) => setWakeupCallAt(e.target.value)} className="mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-2 text-xs" />
+                          </div>
+                        </div>
                         <div>
                           <label htmlFor="dci-file" className="block text-xs text-ink-muted">{t(locale, 'idUpload')}</label>
                           <input
@@ -390,11 +442,58 @@ export function GuestPortalPage() {
                     )}
 
                     {activeStay.digital_check_in_completed_at && (
-                      <div className="flex items-center gap-2 text-xs text-status-success">
-                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                        <span>Digital check-in verified (ETA {activeStay.arrival_time || '15:00'})</span>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-status-success">
+                        <span className="flex items-center gap-2">
+                          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                          <span>Digital check-in verified (ETA {activeStay.arrival_time || '15:00'})</span>
+                        </span>
+                        {activeStay.wakeup_call_at && (
+                          <span className="inline-flex items-center gap-1 rounded bg-surface-subtle px-2 py-0.5 font-mono text-ink">
+                            <Clock className="h-3 w-3 text-champagne" aria-hidden="true" /> Wake-Up Call: {activeStay.wakeup_call_at}
+                          </span>
+                        )}
                       </div>
                     )}
+
+                    {/* Chauffeur Fleet, Airport Transfer & Bell Desk Logistics */}
+                    <div className="border-t border-border pt-4 space-y-3 text-xs">
+                      <div className="flex items-center gap-2 font-semibold uppercase tracking-label text-ink-muted">
+                        <Car className="h-4 w-4 text-champagne" aria-hidden="true" />
+                        <span>Chauffeur Fleet, Airport Transfer &amp; Bell Desk</span>
+                      </div>
+                      {(activeStay.concierge_services ?? []).length > 0 && (
+                        <div className="space-y-1.5">
+                          {activeStay.concierge_services?.map((cs) => (
+                            <div key={cs.uuid} className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-surface-subtle px-3 py-2">
+                              <div>
+                                <span className="font-mono font-semibold text-ink">{cs.ticket_number}</span>
+                                <span className="ml-2 uppercase text-champagne">{cs.service_type.replace('_', ' ')}</span>
+                                {cs.vehicle_assigned && <span className="ml-2 text-ink-secondary">· {cs.vehicle_assigned}</span>}
+                                {cs.flight_number && <span className="ml-2 font-mono text-ink-muted">Flight {cs.flight_number}</span>}
+                                {cs.tag_numbers && <span className="ml-2 font-mono text-ink-muted">Tags: {cs.tag_numbers}</span>}
+                              </div>
+                              <Badge tone={cs.status === 'completed' || cs.status === 'dispatched' ? 'success' : 'info'}>{cs.status}</Badge>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          requestLogistics.mutate();
+                        }}
+                        className="grid gap-2 sm:grid-cols-2"
+                      >
+                        <select value={transferType} onChange={(e) => setTransferType(e.target.value as typeof transferType)} className="rounded border border-border bg-surface px-2.5 py-1.5">
+                          <option value="airport_transfer">LOS Airport Maybach</option>
+                          <option value="chauffeur_charter">Chauffeur Charter</option>
+                          <option value="valet_parking">Valet Retrieve</option>
+                        </select>
+                        <input value={transferFlight} onChange={(e) => setTransferFlight(e.target.value)} placeholder="Flight / Vehicle (opt.)" className="rounded border border-border bg-surface px-2.5 py-1.5" />
+                        <input value={transferNote} onChange={(e) => setTransferNote(e.target.value)} placeholder="Pickup time & instructions" className="rounded border border-border bg-surface px-2.5 py-1.5" />
+                        <Button type="submit" size="sm" variant="outline" loading={requestLogistics.isPending}>Request Dispatch</Button>
+                      </form>
+                    </div>
                   </Card>
 
                   {/* In-Room Dining Ordering */}

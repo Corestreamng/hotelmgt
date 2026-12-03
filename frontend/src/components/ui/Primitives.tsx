@@ -89,7 +89,7 @@ export function StatTile({
   return (
     <div className="rounded-card border border-border bg-surface-elevated p-4">
       <div className="text-[11px] font-semibold uppercase tracking-label text-ink-muted">{label}</div>
-      <div className={clsx('mt-1.5 font-serif text-xl sm:text-2xl font-medium tabular-nums truncate', accent ? 'text-champagne-deep dark:text-champagne' : 'text-ink')}>
+      <div className={clsx('mt-1.5 font-serif text-lg sm:text-xl font-medium tabular-nums', accent ? 'text-champagne-deep dark:text-champagne' : 'text-ink')}>
         {value}
       </div>
       {hint && <div className="mt-1 text-xs text-ink-muted">{hint}</div>}

@@ -31,11 +31,15 @@ class ServicesBooking extends Model
         'start_time',
         'end_time',
         'participants',
+        'setup_style',
+        'av_requirements',
+        'catering_menu',
         'status',
         'price',
         'deposit_amount',
         'charge_method',
         'notes',
+        'beo_notes',
         'assigned_staff_id',
     ];
 

@@ -4,164 +4,124 @@ export interface ImageAsset {
   width: number;
   height: number;
   whereUsed: string;
-  originalNeeded: string;
 }
 
-const p = (file: string) => `/placeholders/${file}`;
+const img = (file: string) => `/images/${file}`;
+const brand = (file: string) => `/brand/${file}`;
 
 export const IMAGES: Record<string, ImageAsset> = {
-  logo_primary: {
-    src: p('logo_primary.svg'),
-    alt: 'Maison Aurelia wordmark',
-    width: 268,
-    height: 44,
-    whereUsed: 'Public header, receipts, booking confirmations',
-    originalNeeded: 'Hotel logo (SVG), deep forest & champagne',
-  },
-  logo_light: {
-    src: p('logo_light.svg'),
-    alt: 'Maison Aurelia wordmark light',
-    width: 268,
-    height: 44,
-    whereUsed: 'Footer, dark staff sidebar, hero overlay',
-    originalNeeded: 'Hotel logo (SVG), warm ivory light version',
-  },
-  favicon: {
-    src: p('favicon.svg'),
-    alt: 'Maison Aurelia crest',
-    width: 512,
-    height: 512,
-    whereUsed: 'Browser tab favicon',
-    originalNeeded: '512 px square monogram favicon',
-  },
-  hero_home: {
-    src: p('hero_home.svg'),
-    alt: 'Maison Aurelia limestone courtyard and palm colonnade at dusk',
-    width: 2400,
-    height: 1400,
-    whereUsed: 'Home page hero',
-    originalNeeded: 'Exterior or lobby architecture, 2400 x 1400 px',
-  },
-  hero_video_poster: {
-    src: p('hero_video_poster.svg'),
-    alt: 'Quiet arrival atrium with warm limestone arches',
-    width: 1920,
-    height: 1080,
-    whereUsed: 'Home hero atmospheric reel poster',
-    originalNeeded: 'Still frame of lobby arrival, 1920 x 1080 px',
-  },
-  rooms_hero: {
-    src: p('rooms_hero.svg'),
-    alt: 'Sunlit bedroom with walnut joinery and stone terrace',
-    width: 2400,
-    height: 1200,
-    whereUsed: 'Rooms & suites landing header',
-    originalNeeded: 'Wide room photography, 2400 x 1200 px',
-  },
-  suites_hero: {
-    src: p('suites_hero.svg'),
-    alt: 'Penthouse living salon opening onto lagoon terrace',
-    width: 2400,
-    height: 1200,
-    whereUsed: 'Suites showcase banner',
-    originalNeeded: 'Wide suite photography, 2400 x 1200 px',
-  },
-  // Room type 5-photo galleries
-  ...Object.fromEntries(
-    ['deluxe', 'terrace', 'suite', 'corner', 'penthouse'].flatMap((type) =>
-      [1, 2, 3, 4, 5].map((idx) => {
-        const labels = ['bedroom', 'bathroom', 'view', 'detail', 'lounge'];
-        return [
-          `room_${type}_${idx}`,
-          {
-            src: p(`room_${type}_${idx}.svg`),
-            alt: `${type.charAt(0).toUpperCase() + type.slice(1)} ${labels[idx - 1]} view`,
-            width: 1600,
-            height: 1067,
-            whereUsed: `Room type (${type}) gallery slot ${idx}`,
-            originalNeeded: `${type} ${labels[idx - 1]}, 1600 x 1067 px`,
-          },
-        ];
-      })
-    )
-  ),
-  dining_hero: {
-    src: p('dining_hero.svg'),
-    alt: 'The Veranda Dining Room with linen tables and olive trees',
-    width: 1600,
-    height: 1067,
-    whereUsed: 'Dining page hero',
-    originalNeeded: 'Restaurant interior, 1600 x 1067 px',
-  },
-  restaurant_1: { src: p('restaurant_1.svg'), alt: 'Wood-fired coastal sea bass', width: 1600, height: 1067, whereUsed: 'Dining showcase', originalNeeded: 'Signature dish, 1600 x 1067 px' },
-  restaurant_2: { src: p('restaurant_2.svg'), alt: 'Veranda courtyard seating', width: 1600, height: 1067, whereUsed: 'Dining showcase', originalNeeded: 'Restaurant dining room, 1600 x 1067 px' },
-  restaurant_3: { src: p('restaurant_3.svg'), alt: 'Charred Lagos prawn carpaccio', width: 1600, height: 1067, whereUsed: 'Dining showcase', originalNeeded: 'Signature starter, 1600 x 1067 px' },
-  restaurant_4: { src: p('restaurant_4.svg'), alt: 'Artisanal morning pastry table', width: 1600, height: 1067, whereUsed: 'Dining showcase', originalNeeded: 'Breakfast spread, 1600 x 1067 px' },
-  bar_1: { src: p('bar_1.svg'), alt: 'Amber Cellar brass bar counter', width: 1600, height: 1067, whereUsed: 'Dining & Bar', originalNeeded: 'Bar interior, 1600 x 1067 px' },
-  bar_2: { src: p('bar_2.svg'), alt: 'Bourdillon Negroni served in crystal', width: 1600, height: 1067, whereUsed: 'Dining & Bar', originalNeeded: 'Signature cocktail, 1600 x 1067 px' },
+  // Brand & UI vector assets
+  logo_primary: { src: brand('logo_primary.svg'), alt: 'Maison Aurelia wordmark', width: 268, height: 44, whereUsed: 'Public header & light navigation bars' },
+  logo_light: { src: brand('logo_light.svg'), alt: 'Maison Aurelia ivory wordmark', width: 268, height: 44, whereUsed: 'Dark staff portals & footer' },
+  favicon: { src: brand('favicon.svg'), alt: 'Maison Aurelia crest', width: 512, height: 512, whereUsed: 'Browser favicon' },
+  location_map_static: { src: brand('location_map_static.svg'), alt: '14 Bourdillon Crescent Ikoyi architectural location map', width: 1600, height: 900, whereUsed: 'Location & contact section' },
+  receipt_header: { src: brand('receipt_header.svg'), alt: 'Maison Aurelia official folio letterhead', width: 1200, height: 300, whereUsed: 'PDF receipts & folio statements' },
+  email_header: { src: brand('email_header.svg'), alt: 'Maison Aurelia correspondence header', width: 1200, height: 300, whereUsed: 'Confirmation & pre-arrival emails' },
+  empty_state_1: { src: brand('empty_state_1.svg'), alt: 'No stays scheduled', width: 800, height: 600, whereUsed: 'Guest portal empty stays' },
+  empty_state_2: { src: brand('empty_state_2.svg'), alt: 'No active kitchen orders', width: 800, height: 600, whereUsed: 'Kitchen display empty queue' },
+  empty_state_3: { src: brand('empty_state_3.svg'), alt: 'Suite engineering & housekeeping clear', width: 800, height: 600, whereUsed: 'Housekeeping & maintenance clear state' },
+  empty_state_4: { src: brand('empty_state_4.svg'), alt: 'Folio ledger settled', width: 800, height: 600, whereUsed: 'Accounting & folio settled state' },
 
-  spa_hero: { src: p('spa_hero.svg'), alt: 'Limestone thermal pool pavilion', width: 1600, height: 1067, whereUsed: 'Spa & Wellness hero', originalNeeded: 'Spa pool pavilion, 1600 x 1067 px' },
-  spa_1: { src: p('spa_1.svg'), alt: 'Candlelit limestone treatment suite', width: 1600, height: 1067, whereUsed: 'Spa gallery', originalNeeded: 'Treatment room, 1600 x 1067 px' },
-  spa_2: { src: p('spa_2.svg'), alt: 'Lap pool overlooking palms', width: 1600, height: 1067, whereUsed: 'Spa gallery', originalNeeded: 'Heated lap pool, 1600 x 1067 px' },
-  spa_3: { src: p('spa_3.svg'), alt: 'Cold-pressed neroli & shea apothecary', width: 1600, height: 1067, whereUsed: 'Spa gallery', originalNeeded: 'Botanical spa products, 1600 x 1067 px' },
-  spa_4: { src: p('spa_4.svg'), alt: 'Private steam hammam sanctuary', width: 1600, height: 1067, whereUsed: 'Spa gallery', originalNeeded: 'Hammam & sauna, 1600 x 1067 px' },
+  // Hero & Architectural Photography
+  hero_home: { src: img('hero_home.jpg'), alt: 'Maison Aurelia limestone courtyard and evening pool', width: 1920, height: 1080, whereUsed: 'Home hero banner' },
+  hero_video_poster: { src: img('hero_home.jpg'), alt: 'Courtyard sanctuary at twilight', width: 1920, height: 1080, whereUsed: 'Editorial welcome frame' },
+  rooms_hero: { src: img('room_suite.jpg'), alt: 'Hand-plastered limestone suite corridor', width: 1920, height: 1080, whereUsed: 'Rooms index header' },
+  suites_hero: { src: img('room_terrace.jpg'), alt: 'Lagos Lagoon terrace residence', width: 1920, height: 1080, whereUsed: 'Suites showcase banner' },
+  dining_hero: { src: img('dining_veranda.jpg'), alt: 'The Veranda dining room at twilight', width: 1920, height: 1080, whereUsed: 'Dining & bars header' },
+  spa_hero: { src: img('spa_hero.jpg'), alt: 'Aurelia Botanical Spa thermal reflection pool', width: 1920, height: 1080, whereUsed: 'Thermal spa header' },
+  events_hero: { src: img('ballroom_1.jpg'), alt: 'The Pavilion Ballroom with arched timber doors', width: 1920, height: 1080, whereUsed: 'Events & private salons header' },
+  about_story: { src: img('hero_home.jpg'), alt: 'Courtyard limestone colonnade and olive grove', width: 1600, height: 1200, whereUsed: 'About story section' },
+  auth_side: { src: img('hero_home.jpg'), alt: 'Maison Aurelia evening courtyard sanctuary', width: 1200, height: 1600, whereUsed: 'Portal sign-in side panel' },
+  og_default: { src: img('hero_home.jpg'), alt: 'Maison Aurelia Ikoyi', width: 1200, height: 630, whereUsed: 'Open Graph sharing metadata' },
 
-  experiences_1: { src: p('experiences_1.svg'), alt: 'Private sunset boat charter on Lagos Lagoon', width: 1200, height: 800, whereUsed: 'Experiences section', originalNeeded: 'Lagoon boat excursion, 1200 x 800 px' },
-  experiences_2: { src: p('experiences_2.svg'), alt: 'Chauffeured arrival sedan at porte-cochere', width: 1200, height: 800, whereUsed: 'Experiences & booking extras', originalNeeded: 'Airport chauffeur pickup, 1200 x 800 px' },
-  experiences_3: { src: p('experiences_3.svg'), alt: 'Private gallery tour in Victoria Island', width: 1200, height: 800, whereUsed: 'Experiences section', originalNeeded: 'Curated art gallery tour, 1200 x 800 px' },
-  experiences_4: { src: p('experiences_4.svg'), alt: 'Chef-led botanical garden tasting', width: 1200, height: 800, whereUsed: 'Experiences section', originalNeeded: 'Culinary workshop, 1200 x 800 px' },
+  // Courtyard Deluxe King
+  room_deluxe_1: { src: img('room_deluxe.jpg'), alt: 'Courtyard Deluxe King Suite interior', width: 1600, height: 1067, whereUsed: 'Deluxe King primary view' },
+  room_deluxe_2: { src: img('room_corner.jpg'), alt: 'Deluxe King linen seating alcove', width: 1600, height: 1067, whereUsed: 'Deluxe King sitting angle' },
+  room_deluxe_3: { src: img('spa_hero.jpg'), alt: 'Deluxe King limestone soaking bath', width: 1600, height: 1067, whereUsed: 'Deluxe King bath ambiance' },
+  room_deluxe_4: { src: img('hero_home.jpg'), alt: 'View onto the olive courtyard terrace', width: 1600, height: 1067, whereUsed: 'Deluxe King garden perspective' },
+  room_deluxe_5: { src: img('dining_veranda.jpg'), alt: 'Morning espresso service in suite', width: 1600, height: 1067, whereUsed: 'Deluxe King in-suite detail' },
 
-  events_hero: { src: p('events_hero.svg'), alt: 'The Pavilion ballroom with arched timber ceiling', width: 1600, height: 1067, whereUsed: 'Events & Meetings hero', originalNeeded: 'Ballroom architecture, 1600 x 1067 px' },
-  ballroom_1: { src: p('ballroom_1.svg'), alt: 'Pavilion reception dining setup', width: 1600, height: 1067, whereUsed: 'Events gallery', originalNeeded: 'Ballroom banquet setup, 1600 x 1067 px' },
-  ballroom_2: { src: p('ballroom_2.svg'), alt: 'Evening floral & candlelit salon', width: 1600, height: 1067, whereUsed: 'Events gallery', originalNeeded: 'Evening salon reception, 1600 x 1067 px' },
-  ballroom_3: { src: p('ballroom_3.svg'), alt: 'Courtyard cocktail terrace', width: 1600, height: 1067, whereUsed: 'Events gallery', originalNeeded: 'Terrace event setup, 1600 x 1067 px' },
-  meeting_1: { src: p('meeting_1.svg'), alt: 'Bourdillon Boardroom I walnut table', width: 1600, height: 1067, whereUsed: 'Events & boardrooms', originalNeeded: 'Executive boardroom, 1600 x 1067 px' },
-  meeting_2: { src: p('meeting_2.svg'), alt: 'Private screening & presentation lounge', width: 1600, height: 1067, whereUsed: 'Events & boardrooms', originalNeeded: 'Private salon boardroom, 1600 x 1067 px' },
+  // Lagoon Terrace King
+  room_terrace_1: { src: img('room_terrace.jpg'), alt: 'Lagoon Terrace King sleeping pavilion and loggia', width: 1600, height: 1067, whereUsed: 'Terrace King primary view' },
+  room_terrace_2: { src: img('room_corner.jpg'), alt: 'Lagoon Terrace timber salon', width: 1600, height: 1067, whereUsed: 'Terrace King salon view' },
+  room_terrace_3: { src: img('hero_home.jpg'), alt: 'Sunset reflection across the water terrace', width: 1600, height: 1067, whereUsed: 'Terrace King twilight loggia' },
+  room_terrace_4: { src: img('spa_hero.jpg'), alt: 'Travertine stone rain shower', width: 1600, height: 1067, whereUsed: 'Terrace King bath suite' },
+  room_terrace_5: { src: img('amber_bar.jpg'), alt: 'Evening digestif service on the balcony', width: 1600, height: 1067, whereUsed: 'Terrace King evening detail' },
 
-  ...Object.fromEntries(
-    Array.from({ length: 12 }, (_, i) => i + 1).map((n) => [
-      `gallery_${n}`,
-      {
-        src: p(`gallery_${n}.svg`),
-        alt: `Maison Aurelia architectural study ${n}`,
-        width: 1600,
-        height: 1067,
-        whereUsed: 'Gallery page',
-        originalNeeded: `Best-of editorial hotel photography #${n}, 1600 px long edge`,
-      },
-    ])
-  ),
+  // Aurelia Suite
+  room_suite_1: { src: img('room_suite.jpg'), alt: 'Aurelia Suite living salon and dining library', width: 1600, height: 1067, whereUsed: 'Aurelia Suite primary view' },
+  room_suite_2: { src: img('room_deluxe.jpg'), alt: 'Aurelia Suite private king bedroom', width: 1600, height: 1067, whereUsed: 'Aurelia Suite bedroom' },
+  room_suite_3: { src: img('dining_veranda.jpg'), alt: 'Aurelia Suite private dining salon', width: 1600, height: 1067, whereUsed: 'Aurelia Suite dining area' },
+  room_suite_4: { src: img('spa_hero.jpg'), alt: 'Aurelia Suite deep-soaking marble tub', width: 1600, height: 1067, whereUsed: 'Aurelia Suite bath sanctuary' },
+  room_suite_5: { src: img('room_terrace.jpg'), alt: 'Aurelia Suite covered corner balcony', width: 1600, height: 1067, whereUsed: 'Aurelia Suite loggia' },
 
-  about_story: { src: p('about_story.svg'), alt: 'Original 1968 modernist facade study on Bourdillon', width: 1000, height: 1250, whereUsed: 'About / Story section', originalNeeded: 'Hotel heritage portrait, 1000 x 1250 px' },
-  team_1: { src: p('team_1.svg'), alt: 'Chidi Nwosu, General Manager', width: 1000, height: 1250, whereUsed: 'About / Leadership', originalNeeded: 'GM portrait, 1000 x 1250 px' },
-  team_2: { src: p('team_2.svg'), alt: 'Laurent Moreau, Executive Chef', width: 1000, height: 1250, whereUsed: 'About / Leadership', originalNeeded: 'Chef portrait, 1000 x 1250 px' },
-  team_3: { src: p('team_3.svg'), alt: 'Soraia Mendes, Spa Director', width: 1000, height: 1250, whereUsed: 'About / Leadership', originalNeeded: 'Spa Director portrait, 1000 x 1250 px' },
-  team_4: { src: p('team_4.svg'), alt: 'Amara Okafor, Head of Guest Experience', width: 1000, height: 1250, whereUsed: 'About / Leadership', originalNeeded: 'Guest Experience portrait, 1000 x 1250 px' },
+  // Corner Garden Suite
+  room_corner_1: { src: img('room_corner.jpg'), alt: 'Corner Garden Suite dual-aspect travertine bedroom', width: 1600, height: 1067, whereUsed: 'Corner Suite primary view' },
+  room_corner_2: { src: img('room_suite.jpg'), alt: 'Corner Garden dressing gallery and daybed', width: 1600, height: 1067, whereUsed: 'Corner Suite gallery' },
+  room_corner_3: { src: img('hero_home.jpg'), alt: 'Private garden patio surrounded by palms', width: 1600, height: 1067, whereUsed: 'Corner Suite garden view' },
+  room_corner_4: { src: img('spa_hero.jpg'), alt: 'Hand-carved stone vessel sink suite', width: 1600, height: 1067, whereUsed: 'Corner Suite bath' },
+  room_corner_5: { src: img('room_deluxe.jpg'), alt: 'Reading nook in morning Ikoyi light', width: 1600, height: 1067, whereUsed: 'Corner Suite morning study' },
 
-  location_map_static: { src: p('location_map_static.svg'), alt: 'Stylized Ikoyi and Victoria Island neighborhood map', width: 1600, height: 900, whereUsed: 'Location & Contact page', originalNeeded: 'Branded architectural street map, 1600 x 900 px' },
+  // The Penthouse Residence
+  room_penthouse_1: { src: img('room_penthouse.jpg'), alt: 'The Penthouse Residence panoramic Ikoyi skyline salon', width: 1600, height: 1067, whereUsed: 'Penthouse primary view' },
+  room_penthouse_2: { src: img('room_suite.jpg'), alt: 'Penthouse private dining terrace & pantry', width: 1600, height: 1067, whereUsed: 'Penthouse dining gallery' },
+  room_penthouse_3: { src: img('room_terrace.jpg'), alt: 'Penthouse primary bedroom overlooking Lagos Lagoon', width: 1600, height: 1067, whereUsed: 'Penthouse master bedroom' },
+  room_penthouse_4: { src: img('spa_hero.jpg'), alt: 'Penthouse private thermal plunge sanctuary', width: 1600, height: 1067, whereUsed: 'Penthouse wellness suite' },
+  room_penthouse_5: { src: img('amber_bar.jpg'), alt: 'Penthouse private cellar cabinet and study', width: 1600, height: 1067, whereUsed: 'Penthouse library bar' },
 
-  offer_1: { src: p('offer_1.svg'), alt: 'Extended Sanctuary 5-Night Retreat', width: 1200, height: 800, whereUsed: 'Offers & Booking', originalNeeded: 'Promotional suite offer, 1200 x 800 px' },
-  offer_2: { src: p('offer_2.svg'), alt: 'Weekend Atelier Gastronomy Package', width: 1200, height: 800, whereUsed: 'Offers & Booking', originalNeeded: 'Dining offer photography, 1200 x 800 px' },
-  offer_3: { src: p('offer_3.svg'), alt: 'Restorative Hammam & Lagoon Escape', width: 1200, height: 800, whereUsed: 'Offers & Booking', originalNeeded: 'Spa retreat offer, 1200 x 800 px' },
+  // Dining, Bar & Culinary
+  restaurant_1: { src: img('restaurant_1.jpg'), alt: 'Line-caught sea bass with saffron mousseline', width: 1600, height: 1067, whereUsed: 'Culinary showcase & seafood plates' },
+  restaurant_2: { src: img('dining_veranda.jpg'), alt: 'The Veranda limestone dining room', width: 1600, height: 1067, whereUsed: 'The Veranda evening service' },
+  restaurant_3: { src: img('restaurant_1.jpg'), alt: 'Open hearth seasonal plating', width: 1600, height: 1067, whereUsed: 'Chef tasting course' },
+  restaurant_4: { src: img('dining_veranda.jpg'), alt: 'Breakfast conservatory & pastry table', width: 1600, height: 1067, whereUsed: 'Morning breakfast service' },
+  bar_1: { src: img('amber_bar.jpg'), alt: 'Amber Cellar & Bar backlit onyx counter', width: 1600, height: 1067, whereUsed: 'Amber Bar primary view' },
+  bar_2: { src: img('amber_bar.jpg'), alt: 'Botanical infusions and rare spirits library', width: 1600, height: 1067, whereUsed: 'Amber Bar tasting flights' },
 
-  auth_side: { src: p('auth_side.svg'), alt: 'Warm travertine staircase bathed in morning light', width: 1200, height: 1600, whereUsed: 'Login & Register side panel', originalNeeded: 'Vertical lobby detail, 1200 x 1600 px' },
-  og_default: { src: p('og_default.svg'), alt: 'Maison Aurelia share banner', width: 1200, height: 630, whereUsed: 'OpenGraph social metadata', originalNeeded: 'Social share banner, 1200 x 630 px' },
+  // Thermal Spa & Wellness
+  spa_1: { src: img('spa_hero.jpg'), alt: 'Indoor thermal limestone reflection pool', width: 1600, height: 1067, whereUsed: 'Thermal circuit' },
+  spa_2: { src: img('room_corner.jpg'), alt: 'Candlelit botanical treatment pavilion', width: 1600, height: 1067, whereUsed: 'Treatment suites' },
+  spa_3: { src: img('spa_hero.jpg'), alt: 'Cedarwood sauna and hammam steam room', width: 1600, height: 1067, whereUsed: 'Sauna & hammam' },
+  spa_4: { src: img('hero_home.jpg'), alt: 'Shaded courtyard tea lounge after treatment', width: 1600, height: 1067, whereUsed: 'Post-treatment tea sanctuary' },
 
-  avatar_default: { src: p('avatar_default.svg'), alt: 'Guest profile emblem', width: 400, height: 400, whereUsed: 'Guest portal & header', originalNeeded: 'Default avatar, 400 x 400 px' },
-  staff_avatar_1: { src: p('staff_avatar_1.svg'), alt: 'Staff member portrait 1', width: 400, height: 400, whereUsed: 'Staff dashboards', originalNeeded: 'Staff headshot 1, 400 x 400 px' },
-  staff_avatar_2: { src: p('staff_avatar_2.svg'), alt: 'Staff member portrait 2', width: 400, height: 400, whereUsed: 'Staff dashboards', originalNeeded: 'Staff headshot 2, 400 x 400 px' },
-  staff_avatar_3: { src: p('staff_avatar_3.svg'), alt: 'Staff member portrait 3', width: 400, height: 400, whereUsed: 'Staff dashboards', originalNeeded: 'Staff headshot 3, 400 x 400 px' },
-  staff_avatar_4: { src: p('staff_avatar_4.svg'), alt: 'Staff member portrait 4', width: 400, height: 400, whereUsed: 'Staff dashboards', originalNeeded: 'Staff headshot 4, 400 x 400 px' },
+  // Events & Private Salons
+  ballroom_1: { src: img('ballroom_1.jpg'), alt: 'The Pavilion Ballroom with vaulted timber ceiling', width: 1600, height: 1067, whereUsed: 'Pavilion Ballroom main setup' },
+  ballroom_2: { src: img('dining_veranda.jpg'), alt: 'Garden Pavilion evening gala reception', width: 1600, height: 1067, whereUsed: 'Gala & banquet styling' },
+  ballroom_3: { src: img('ballroom_1.jpg'), alt: 'Sunlit arched terrace wedding ceremony', width: 1600, height: 1067, whereUsed: 'Ceremony configuration' },
+  meeting_1: { src: img('room_penthouse.jpg'), alt: 'The Bourdillon Boardroom private salon', width: 1600, height: 1067, whereUsed: 'Executive boardroom' },
+  meeting_2: { src: img('room_suite.jpg'), alt: 'Private Diplomatic Lounge', width: 1600, height: 1067, whereUsed: 'Diplomatic breakouts' },
 
-  receipt_header: { src: p('receipt_header.svg'), alt: 'Maison Aurelia receipt letterhead', width: 1200, height: 300, whereUsed: 'PDF receipts & folio statements', originalNeeded: 'Branded letterhead banner, 1200 x 300 px' },
-  email_header: { src: p('email_header.svg'), alt: 'Maison Aurelia email letterhead', width: 1200, height: 300, whereUsed: 'Confirmation & pre-arrival emails', originalNeeded: 'Branded email header banner, 1200 x 300 px' },
+  // Editorial Experiences, Offers & Gallery
+  offer_1: { src: img('room_penthouse.jpg'), alt: 'Three-night Ikoyi residence escape', width: 1200, height: 800, whereUsed: 'Long stay seasonal offer' },
+  offer_2: { src: img('spa_hero.jpg'), alt: 'Thermal sanctuary wellness retreat', width: 1200, height: 800, whereUsed: 'Spa immersion offer' },
+  offer_3: { src: img('dining_veranda.jpg'), alt: 'Tasting table & Amber cellar pairing', width: 1200, height: 800, whereUsed: 'Culinary offer' },
+  experiences_1: { src: img('hero_home.jpg'), alt: 'Private lagoon dusk boat charter', width: 1200, height: 1600, whereUsed: 'Lagoon experience' },
+  experiences_2: { src: img('dining_veranda.jpg'), alt: 'Artisanal cocoa & coffee cupping salon', width: 1200, height: 1600, whereUsed: 'Chef table experience' },
+  experiences_3: { src: img('ballroom_1.jpg'), alt: 'Ikoyi private gallery walk', width: 1200, height: 1600, whereUsed: 'Curated art experience' },
+  experiences_4: { src: img('spa_hero.jpg'), alt: 'Botanical oil apothecary blending', width: 1200, height: 1600, whereUsed: 'Apothecary workshop' },
 
-  empty_state_1: { src: p('empty_state_1.svg'), alt: 'Calm architectural arch illustration', width: 800, height: 600, whereUsed: 'Empty stays / bookings state', originalNeeded: 'Minimal architectural illustration, 800 x 600 px' },
-  empty_state_2: { src: p('empty_state_2.svg'), alt: 'Quiet table setting illustration', width: 800, height: 600, whereUsed: 'Empty dining orders state', originalNeeded: 'Minimal dining illustration, 800 x 600 px' },
-  empty_state_3: { src: p('empty_state_3.svg'), alt: 'Botanical olive branch illustration', width: 800, height: 600, whereUsed: 'Empty housekeeping / maintenance queue', originalNeeded: 'Minimal botanical illustration, 800 x 600 px' },
-  empty_state_4: { src: p('empty_state_4.svg'), alt: 'Ledger folio seal illustration', width: 800, height: 600, whereUsed: 'Empty financial / audit state', originalNeeded: 'Minimal ledger illustration, 800 x 600 px' },
+  gallery_1: { src: img('hero_home.jpg'), alt: 'Evening reflection pool and limestone loggia', width: 1600, height: 1200, whereUsed: 'Architectural gallery' },
+  gallery_2: { src: img('room_suite.jpg'), alt: 'Aurelia Suite sitting salon', width: 1600, height: 1200, whereUsed: 'Suites gallery' },
+  gallery_3: { src: img('dining_veranda.jpg'), alt: 'The Veranda dining gallery', width: 1600, height: 1200, whereUsed: 'Dining gallery' },
+  gallery_4: { src: img('spa_hero.jpg'), alt: 'Thermal bath silence hall', width: 1600, height: 1200, whereUsed: 'Wellness gallery' },
+  gallery_5: { src: img('room_penthouse.jpg'), alt: 'Penthouse skyline salon', width: 1600, height: 1200, whereUsed: 'Penthouse gallery' },
+  gallery_6: { src: img('amber_bar.jpg'), alt: 'Amber Cellar backlit onyx bar', width: 1600, height: 1200, whereUsed: 'Cellar gallery' },
+  gallery_7: { src: img('room_terrace.jpg'), alt: 'Lagoon Terrace morning canopy', width: 1600, height: 1200, whereUsed: 'Terrace gallery' },
+  gallery_8: { src: img('ballroom_1.jpg'), alt: 'The Pavilion Ballroom arched doors', width: 1600, height: 1200, whereUsed: 'Events gallery' },
+  gallery_9: { src: img('restaurant_1.jpg'), alt: 'Line-caught sea bass plating', width: 1600, height: 1200, whereUsed: 'Culinary gallery' },
+  gallery_10: { src: img('room_corner.jpg'), alt: 'Corner Garden travertine bedroom', width: 1600, height: 1200, whereUsed: 'Corner Suite gallery' },
+  gallery_11: { src: img('room_deluxe.jpg'), alt: 'Courtyard Deluxe linen headboard', width: 1600, height: 1200, whereUsed: 'Deluxe gallery' },
+  gallery_12: { src: img('hero_home.jpg'), alt: 'Moonlight courtyard colonnade', width: 1600, height: 1200, whereUsed: 'Nocturne gallery' },
 
-  menu_item_placeholder: { src: p('menu_item_placeholder.svg'), alt: 'Plated seasonal dish', width: 800, height: 800, whereUsed: 'Dining menu cards', originalNeeded: 'Square culinary dish photo, 800 x 800 px' },
+  // Leadership & Avatars (clean architectural crest monograms)
+  team_1: { src: brand('team_1.svg'), alt: 'Chidi Nwosu — General Manager', width: 1000, height: 1250, whereUsed: 'About page leadership' },
+  team_2: { src: brand('team_2.svg'), alt: 'Tomi Adeyemi — Executive Chef', width: 1000, height: 1250, whereUsed: 'About page culinary leadership' },
+  team_3: { src: brand('team_3.svg'), alt: 'Sade Okafor — Spa Director', width: 1000, height: 1250, whereUsed: 'About page wellness leadership' },
+  team_4: { src: brand('team_4.svg'), alt: 'Kofi Mensah — Head Concierge', width: 1000, height: 1250, whereUsed: 'About page concierge leadership' },
+  staff_avatar_1: { src: brand('staff_avatar_1.svg'), alt: 'Front Desk profile badge', width: 400, height: 400, whereUsed: 'Front desk staff badge' },
+  staff_avatar_2: { src: brand('staff_avatar_2.svg'), alt: 'Housekeeping profile badge', width: 400, height: 400, whereUsed: 'Housekeeping staff badge' },
+  staff_avatar_3: { src: brand('staff_avatar_3.svg'), alt: 'Restaurant profile badge', width: 400, height: 400, whereUsed: 'Restaurant staff badge' },
+  staff_avatar_4: { src: brand('staff_avatar_4.svg'), alt: 'Management profile badge', width: 400, height: 400, whereUsed: 'Management staff badge' },
+  avatar_default: { src: brand('avatar_default.svg'), alt: 'Guest crest avatar', width: 400, height: 400, whereUsed: 'Guest profile fallback' },
 };
 
 export function getImage(key?: string | null): ImageAsset {

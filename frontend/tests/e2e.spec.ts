@@ -34,7 +34,7 @@ test.describe.serial('Maison Aurelia E2E Journeys & Responsive Audit', () => {
 
     await page.fill('#bk-fn', 'Olusegun');
     await page.fill('#bk-ln', 'Balogun');
-    await page.fill('#bk-email', `e2e.guest.${Date.now()}@example.com`);
+    await page.fill('#bk-email', `e2e.guest.${Date.now()}@maisonaurelia-test.ng`);
     await page.fill('#bk-phone', '+2348035550199');
     await page.click('button:has-text("Lock Suite")');
 
@@ -108,29 +108,42 @@ test.describe.serial('Maison Aurelia E2E Journeys & Responsive Audit', () => {
 
     await page.click('button:has-text("Complete Check-Out")');
     await expect(page.getByText(/Check-out complete/i)).toBeVisible({ timeout: 10_000 });
+
+    // Verify 5-star tabs: Group Blocks, 10-Day Yield Matrix, Bell Desk & Fleet
+    await page.click('button:has-text("Group Blocks")');
+    await expect(page.getByText('GRP-ZENITH-EXEC')).toBeVisible({ timeout: 10_000 });
+    await page.click('button:has-text("10-Day Yield Matrix")');
+    await expect(page.getByText(/10-Day Yield, Inventory/i)).toBeVisible({ timeout: 10_000 });
+    await page.click('button:has-text("Bell Desk & Fleet")');
+    await expect(page.getByText(/CON-2026-0301/)).toBeVisible({ timeout: 10_000 });
   });
 
   test('Journey 4 & 5: Housekeeping turns dirty room and Maintenance + Restaurant queues complete end-to-end', async ({ page }) => {
-    // Housekeeping
+    // Housekeeping & Vault
     await loginAs(page, 'housekeeping@maisonaurelia.com', '/staff/housekeeping');
+    await expect(page.getByText(/Lost & Found Executive Vault/i)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('LF-2026-0014')).toBeVisible();
     const startTurn = page.locator('button:has-text("Start Turn")').first();
     if (await startTurn.count()) {
       await startTurn.click();
       await expect(page.getByText(/Housekeeping board & room readiness updated/i)).toBeVisible({ timeout: 10_000 });
     }
 
-    // Maintenance
+    // Maintenance & Plant Asset Registry
     await loginAs(page, 'maintenance@maisonaurelia.com', '/staff/maintenance');
+    await expect(page.getByText('AST-HVAC-01')).toBeVisible({ timeout: 10_000 });
     await page.fill('input[placeholder*="Location"]', 'Room 203');
     await page.fill('input[placeholder="Fault title"]', 'Terrace lantern dim');
     await page.fill('textarea[placeholder*="Detailed observation"]', 'Needs warm bulb replacement.');
     await page.click('button:has-text("Submit Fault Ticket")');
     await expect(page.getByText(/Engineering fault logged/i)).toBeVisible({ timeout: 10_000 });
 
-    // Restaurant kitchen queue
+    // Restaurant kitchen queue & allergy warning
     await loginAs(page, 'restaurant@maisonaurelia.com', '/staff/restaurant');
-    await page.click('button:has-text("Send Order for")');
-    await expect(page.getByText(/Dine-in order sent to kitchen display/i)).toBeVisible({ timeout: 10_000 });
+    await page.selectOption('select[aria-label="Cashless payment method"]', 'room_folio');
+    await expect(page.getByText(/Guest Allergy & Dietary Alert/i)).toBeVisible({ timeout: 10_000 });
+    await page.click('button:has-text("Send Selected Item")');
+    await expect(page.getByText(/order sent to kitchen display/i)).toBeVisible({ timeout: 10_000 });
     const fireBtn = page.locator('button:has-text("Fire Kitchen")').first();
     if (await fireBtn.count()) {
       await fireBtn.click();
@@ -167,6 +180,7 @@ test.describe.serial('Maison Aurelia E2E Journeys & Responsive Audit', () => {
 
     const publicPages = [
       { key: 'home', path: '/' },
+      { key: 'rooms', path: '/rooms' },
       { key: 'booking', path: '/book' },
     ];
 

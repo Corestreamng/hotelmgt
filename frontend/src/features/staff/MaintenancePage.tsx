@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Clock, Wrench } from 'lucide-react';
+import { Activity, Clock, Wrench } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
 import { PortalLayout } from '@/layouts/PortalLayout';
 import { Badge, Button, Card, EmptyState, Skeleton, StatusBanner } from '@/components/ui/Primitives';
@@ -20,6 +20,19 @@ interface TicketDto {
   room?: { number: string } | null;
 }
 
+interface AssetDto {
+  uuid: string;
+  asset_code: string;
+  name: string;
+  category: string;
+  location: string;
+  manufacturer: string | null;
+  status: 'operational' | 'attention_required' | 'under_maintenance' | 'offline';
+  last_serviced_at: string | null;
+  next_service_due_at: string | null;
+  reading_metric: string | null;
+}
+
 export function MaintenancePage() {
   const qc = useQueryClient();
   const [banner, setBanner] = useState<string | null>(null);
@@ -29,10 +42,55 @@ export function MaintenancePage() {
   const [priority, setPriority] = useState<'low' | 'medium' | 'high' | 'critical'>('high');
   const [blocksRoom, setBlocksRoom] = useState(false);
 
+  // Plant telemetry draft
+  const [readings, setReadings] = useState<Record<string, string>>({});
+  const [assetName, setAssetName] = useState('');
+  const [assetCat, setAssetCat] = useState<'hvac' | 'elevator' | 'power_gen' | 'water_plant' | 'pool_spa' | 'life_safety'>('hvac');
+  const [assetLoc, setAssetLoc] = useState('');
+  const [assetReading, setAssetReading] = useState('');
+
   const { data: tickets = [], isLoading } = useQuery({
     queryKey: ['maintenance-tickets'],
     queryFn: () => apiRequest<TicketDto[]>('/operations/maintenance'),
     refetchInterval: 15000,
+  });
+
+  const { data: assets = [] } = useQuery({
+    queryKey: ['engineering-assets'],
+    queryFn: () => apiRequest<AssetDto[]>('/operations/assets'),
+    refetchInterval: 30000,
+  });
+
+  const updateAsset = useMutation({
+    mutationFn: ({ uuid, status, reading_metric }: { uuid: string; status?: string; reading_metric?: string }) =>
+      apiRequest(`/operations/assets/${uuid}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ ...(status ? { status } : {}), ...(reading_metric !== undefined ? { reading_metric } : {}) }),
+      }),
+    onSuccess: () => {
+      setBanner('Engineering plant asset telemetry updated.');
+      qc.invalidateQueries({ queryKey: ['engineering-assets'] });
+    },
+  });
+
+  const registerAsset = useMutation({
+    mutationFn: () =>
+      apiRequest('/operations/assets', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: assetName,
+          category: assetCat,
+          location: assetLoc,
+          reading_metric: assetReading || 'Nominal baseline',
+        }),
+      }),
+    onSuccess: () => {
+      setAssetName('');
+      setAssetLoc('');
+      setAssetReading('');
+      setBanner('Preventive maintenance equipment registered.');
+      qc.invalidateQueries({ queryKey: ['engineering-assets'] });
+    },
   });
 
   const createTicket = useMutation({
@@ -155,6 +213,73 @@ export function MaintenancePage() {
             </form>
           </Card>
         </div>
+
+        {/* Engineering Plant & Preventive Maintenance Asset Registry */}
+        <Card className="p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 font-serif text-2xl font-medium text-ink">
+              <Activity className="h-5 w-5 text-champagne" aria-hidden="true" />
+              <span>Building Plant &amp; Preventive Maintenance Registry</span>
+            </h2>
+            <span className="text-xs text-ink-muted">Chillers, lifts, standby power, potable RO &amp; fire life safety</span>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              registerAsset.mutate();
+            }}
+            className="grid gap-2 sm:grid-cols-5 rounded-control border border-border bg-surface-subtle p-3 text-xs"
+          >
+            <input required value={assetName} onChange={(e) => setAssetName(e.target.value)} placeholder="Equipment name" className="rounded border border-border bg-surface px-2.5 py-1.5" />
+            <select value={assetCat} onChange={(e) => setAssetCat(e.target.value as typeof assetCat)} className="rounded border border-border bg-surface px-2.5 py-1.5">
+              <option value="hvac">HVAC &amp; Chiller</option>
+              <option value="elevator">Passenger Lift</option>
+              <option value="power_gen">Power Generator</option>
+              <option value="water_plant">Water Treatment RO</option>
+              <option value="pool_spa">Thermal Pool &amp; Spa</option>
+              <option value="life_safety">Fire &amp; Life Safety</option>
+            </select>
+            <input required value={assetLoc} onChange={(e) => setAssetLoc(e.target.value)} placeholder="Plant location" className="rounded border border-border bg-surface px-2.5 py-1.5" />
+            <input value={assetReading} onChange={(e) => setAssetReading(e.target.value)} placeholder="Initial sensor reading" className="rounded border border-border bg-surface px-2.5 py-1.5" />
+            <Button type="submit" size="sm" loading={registerAsset.isPending}>Register Asset</Button>
+          </form>
+
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 text-xs">
+            {assets.map((asset) => (
+              <div key={asset.uuid} className="rounded-control border border-border bg-surface p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono font-bold text-champagne">{asset.asset_code}</span>
+                  <Badge tone={asset.status === 'operational' ? 'success' : asset.status === 'attention_required' ? 'warning' : 'danger'}>
+                    {asset.status.replace('_', ' ')}
+                  </Badge>
+                </div>
+                <div>
+                  <div className="font-semibold text-ink">{asset.name}</div>
+                  <div className="text-ink-muted">{asset.location} &middot; {asset.manufacturer || asset.category}</div>
+                </div>
+                <div className="font-mono text-[11px] text-ink-secondary">
+                  Next PM: {asset.next_service_due_at?.slice(0, 10) ?? 'Scheduled'}
+                </div>
+                <div className="flex gap-1.5">
+                  <input
+                    value={readings[asset.uuid] ?? asset.reading_metric ?? ''}
+                    onChange={(e) => setReadings((p) => ({ ...p, [asset.uuid]: e.target.value }))}
+                    placeholder="Telemetry metric..."
+                    className="flex-1 rounded border border-border bg-surface-elevated px-2 py-1 font-mono text-[11px]"
+                  />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => updateAsset.mutate({ uuid: asset.uuid, status: 'operational', reading_metric: readings[asset.uuid] ?? asset.reading_metric ?? '' })}
+                  >
+                    Log Read
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
       </div>
     </PortalLayout>
   );

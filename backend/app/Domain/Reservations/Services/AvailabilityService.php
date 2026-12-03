@@ -7,6 +7,7 @@ use App\Domain\Reservations\Models\Rate;
 use App\Domain\Reservations\Models\RatePlan;
 use App\Domain\Reservations\Models\Room;
 use App\Domain\Reservations\Models\RoomType;
+use App\Domain\Shared\Support\HotelConfig;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Support\Collection;
@@ -237,8 +238,8 @@ class AvailabilityService
             ];
         }
 
-        $taxRate = (float) config('hotel.tax_rate', 0.075);
-        $serviceRate = (float) config('hotel.service_charge_rate', 0.10);
+        $taxRate = HotelConfig::taxRate();
+        $serviceRate = HotelConfig::serviceChargeRate();
         $taxAmount = round($roomSubtotal * $taxRate, 2);
         $serviceAmount = round($roomSubtotal * $serviceRate, 2);
 

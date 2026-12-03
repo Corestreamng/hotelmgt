@@ -341,7 +341,10 @@ class AdminController extends Controller
             'value' => ['required', 'array'],
         ]);
 
-        $setting = Setting::where('key', $validated['key'])->firstOrFail();
+        $setting = Setting::firstOrCreate(
+            ['key' => $validated['key']],
+            ['group' => 'general', 'value' => $validated['value'], 'is_public' => true]
+        );
         $before = $setting->value;
         $setting->update(['value' => $validated['value'], 'updated_by_user_id' => $request->user()->id]);
         $this->auditService->record('update', $setting, $before, $validated['value'], "Setting {$setting->key} updated", $request->user()->id);

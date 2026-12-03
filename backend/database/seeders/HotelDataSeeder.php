@@ -11,14 +11,18 @@ use App\Domain\Dining\Models\Order;
 use App\Domain\Dining\Models\OrderItem;
 use App\Domain\Dining\Models\Outlet;
 use App\Domain\Dining\Models\ServicesBooking;
+use App\Domain\Housekeeping\Models\EngineeringAsset;
 use App\Domain\Housekeeping\Models\HousekeepingTask;
 use App\Domain\Housekeeping\Models\InventoryItem;
+use App\Domain\Housekeeping\Models\LostAndFoundItem;
 use App\Domain\Housekeeping\Models\MaintenanceTicket;
 use App\Domain\Housekeeping\Models\PurchaseOrder;
 use App\Domain\Housekeeping\Models\Supplier;
 use App\Domain\Reservations\Models\Booking;
 use App\Domain\Reservations\Models\BookingRoom;
 use App\Domain\Reservations\Models\ConciergeMessage;
+use App\Domain\Reservations\Models\ConciergeService;
+use App\Domain\Reservations\Models\GroupBlock;
 use App\Domain\Reservations\Models\Guest;
 use App\Domain\Reservations\Models\LoyaltyAccount;
 use App\Domain\Reservations\Models\RatePlan;
@@ -324,6 +328,11 @@ class HotelDataSeeder extends Seeder
             'last_activity_at' => now(),
         ]);
 
+        $mainGuest->update([
+            'allergies' => ['Shellfish'],
+            'anniversary_date' => '2021-09-14',
+        ]);
+
         $guestProfiles = [
             $mainGuest,
             Guest::create([
@@ -336,6 +345,7 @@ class HotelDataSeeder extends Seeder
                 'is_vip' => true,
                 'corporate_account_name' => 'Accra Sovereign Capital',
                 'preferences' => ['pillow' => 'Goose Down', 'temperature' => '20C'],
+                'allergies' => ['Tree Nuts'],
                 'duplicate_group_hash' => hash('sha256', 'kofi.mensah@accracapital.gh|233245550144'),
             ]),
             Guest::create([
@@ -347,6 +357,7 @@ class HotelDataSeeder extends Seeder
                 'vip_tier' => 'silver',
                 'is_vip' => false,
                 'preferences' => ['dietary' => 'Gluten-Free', 'pillow' => 'Hypoallergenic'],
+                'allergies' => ['Gluten', 'Sesame'],
                 'duplicate_group_hash' => hash('sha256', 'c.beaumont@atelierparis.fr|33642550199'),
             ]),
             Guest::create([
@@ -357,8 +368,10 @@ class HotelDataSeeder extends Seeder
                 'nationality' => 'Nigerian',
                 'vip_tier' => 'gold',
                 'is_vip' => true,
+                'incognito' => true,
                 'corporate_account_name' => 'Northern Energy Holdings',
                 'preferences' => ['floor' => 'Penthouse / Quiet Wing'],
+                'allergies' => ['Dairy'],
                 'duplicate_group_hash' => hash('sha256', 'idanladi@northernenergy.ng|2348025550188'),
             ]),
             Guest::create([
@@ -446,6 +459,11 @@ class HotelDataSeeder extends Seeder
         ];
 
         $menuItems = [];
+        $menuImageKeys = [
+            'restaurant_1', 'restaurant_2', 'restaurant_1', 'restaurant_3', 'restaurant_2',
+            'bar_1', 'bar_2', 'bar_1',
+            'restaurant_4', 'restaurant_3', 'restaurant_1', 'bar_2',
+        ];
         foreach ($menuDefinitions as $idx => $m) {
             $menuItems[] = MenuItem::create([
                 'outlet_id' => $m[0],
@@ -455,7 +473,7 @@ class HotelDataSeeder extends Seeder
                 'price' => $m[4],
                 'prep_time_minutes' => $m[5],
                 'dietary_tags' => $m[6],
-                'image_key' => 'menu_item_placeholder',
+                'image_key' => $menuImageKeys[$idx] ?? 'restaurant_1',
                 'is_available' => true,
                 'sort_order' => $idx + 1,
             ]);
@@ -480,6 +498,7 @@ class HotelDataSeeder extends Seeder
             'special_requests' => 'High-floor botanical fragrance, quiet wing.',
             'digital_check_in_completed_at' => now()->subDays(2),
             'arrival_time' => '15:30',
+            'wakeup_call_at' => '07:00',
             'checked_in_at' => now()->subDays(1)->setTime(15, 25),
             'digital_key_code' => 'AUR-8421',
             'extras' => [['key' => 'breakfast', 'label' => 'Artisanal Morning Breakfast', 'quantity' => 3, 'unit_price' => 35000, 'total' => 105000]],
@@ -864,10 +883,35 @@ class HotelDataSeeder extends Seeder
             'start_time' => '09:00',
             'end_time' => '17:00',
             'participants' => 14,
+            'setup_style' => 'Boardroom Hollow-Square (14 Pax)',
+            'av_requirements' => '85-inch 4K Telepresence, Dual Shure Wireless Mics, Fibre Dedicated VLAN',
+            'catering_menu' => 'Artisanal Morning Pastries, Three-Course Working Veranda Lunch, Single-Estate Coffee Break',
             'status' => 'confirmed',
             'price' => 450000,
             'deposit_amount' => 225000,
             'charge_method' => 'room_folio',
+            'beo_notes' => 'BEO #2026-0202: NDA-protected summit. Security clearance list verified at concierge.',
+        ]);
+
+        ServicesBooking::create([
+            'reference' => 'SRV-2026-0203',
+            'outlet_id' => $eventsOutlet->id,
+            'guest_id' => $guestProfiles[0]->id,
+            'service_name' => 'Ikoyi Collectors Gala Reception',
+            'category' => 'event',
+            'therapist_or_resource' => 'The Pavilion Ballroom',
+            'scheduled_date' => now()->addDays(6)->toDateString(),
+            'start_time' => '18:30',
+            'end_time' => '23:00',
+            'participants' => 80,
+            'setup_style' => 'Rounds of 8 with Courtyard Stage',
+            'av_requirements' => 'Ambient Pin-Spot Art Lighting, Acoustic Harp Quartet Rig, Warm Wash PA',
+            'catering_menu' => 'Passed Coastal Canapes, 4-Course Plated Tasting Dinner & Grower Champagne Service',
+            'status' => 'confirmed',
+            'price' => 4200000,
+            'deposit_amount' => 2100000,
+            'charge_method' => 'bank_transfer',
+            'beo_notes' => 'Dietary matrix: 6 gluten-free, 2 shellfish-free. Florals arriving at 13:00 via East Service Lift.',
         ]);
 
         // 9. Housekeeping Tasks
@@ -959,7 +1003,7 @@ class HotelDataSeeder extends Seeder
             'unit_cost' => 68000,
             'department' => 'Housekeeping',
             'supplier_name' => 'Frette Hospitality Atelier',
-            'supplier_email' => 'orders@frette-atelier.example',
+            'supplier_email' => 'orders@frettehospitality.ng',
             'last_restocked_at' => now()->subDays(18),
         ]);
 
@@ -973,7 +1017,7 @@ class HotelDataSeeder extends Seeder
             'unit_cost' => 34000,
             'department' => 'Spa',
             'supplier_name' => 'Lagos Botanical Apothecary',
-            'supplier_email' => 'supply@botanical.example',
+            'supplier_email' => 'supply@lagosbotanical.ng',
             'last_restocked_at' => now()->subDays(5),
         ]);
 
@@ -987,14 +1031,14 @@ class HotelDataSeeder extends Seeder
             'unit_cost' => 85000,
             'department' => 'Culinary & Dining',
             'supplier_name' => 'Coteaux Cellars Import',
-            'supplier_email' => 'cellar@coteaux.example',
+            'supplier_email' => 'allocations@coteauxcellars.com',
             'last_restocked_at' => now()->subDays(10),
         ]);
 
         PurchaseOrder::create([
             'po_number' => 'PO-2026-0019',
             'supplier_name' => 'Frette Hospitality Atelier',
-            'supplier_email' => 'orders@frette-atelier.example',
+            'supplier_email' => 'orders@frettehospitality.ng',
             'department' => 'Housekeeping',
             'status' => 'submitted',
             'items' => [
@@ -1007,10 +1051,10 @@ class HotelDataSeeder extends Seeder
 
         // 11b. Seed Suppliers
         foreach ([
-            ['Frette Hospitality Atelier', 'linen', 'Chiara Bellini', 'orders@frette-atelier.example', '+234 800 111 0401', 'Net 30 Cashless Bank Transfer'],
-            ['Lagos Botanical Apothecary', 'spa', 'Adaobi Osei', 'supply@botanical.example', '+234 800 111 0402', 'Net 15 Cashless Bank Transfer'],
-            ['Coteaux Cellars Import', 'f_and_b', 'Henri Laurent', 'cellar@coteaux.example', '+234 800 111 0403', 'Net 30 Cashless Bank Transfer'],
-            ['IK Engineering Spares', 'maintenance', 'Dapo Balogun', 'parts@ikspares.example', '+234 800 111 0404', 'Net 15 Cashless Bank Transfer'],
+            ['Frette Hospitality Atelier', 'linen', 'Chiara Bellini', 'orders@frettehospitality.ng', '+234 800 111 0401', 'Net 30 Cashless Bank Transfer'],
+            ['Lagos Botanical Apothecary', 'spa', 'Adaobi Osei', 'supply@lagosbotanical.ng', '+234 800 111 0402', 'Net 15 Cashless Bank Transfer'],
+            ['Coteaux Cellars Import', 'f_and_b', 'Henri Laurent', 'allocations@coteauxcellars.com', '+234 800 111 0403', 'Net 30 Cashless Bank Transfer'],
+            ['IK Engineering Spares', 'maintenance', 'Dapo Balogun', 'service@ikengineering.ng', '+234 800 111 0404', 'Net 15 Cashless Bank Transfer'],
         ] as [$sName, $sCat, $sContact, $sEmail, $sPhone, $sTerms]) {
             Supplier::create([
                 'name' => $sName,
@@ -1075,7 +1119,7 @@ class HotelDataSeeder extends Seeder
             ['hotel.default_gateway', 'payments', ['value' => 'monnify', 'enabled' => ['monnify', 'paystack', 'flutterwave']], false],
             ['hotel.integration_keys', 'integrations', ['default_gateway' => 'monnify', 'sms_driver' => 'log', 'termii_sender_id' => 'Aurelia', 'channel_manager_property_id' => 'AUR-IKOYI-01'], false],
             ['hotel.session_timeout_minutes', 'security', ['value' => 30], false],
-            ['hotel.channel_managers', 'integrations', ['booking_com' => 'mock_connected', 'expedia' => 'mock_connected'], false],
+            ['hotel.channel_managers', 'integrations', ['booking_com' => ['status' => 'connected', 'mode' => 'sandbox_ari'], 'expedia' => ['status' => 'connected', 'mode' => 'sandbox_ari']], false],
         ];
 
         foreach ($settings as [$key, $group, $val, $isPublic]) {
@@ -1085,6 +1129,236 @@ class HotelDataSeeder extends Seeder
                 'value' => $val,
                 'is_public' => $isPublic,
                 'updated_by_user_id' => $users['admin']->id,
+            ]);
+        }
+
+        // 14b. Future Confirmed Pickup Stays for 14-Day Forecast & Yield Matrix
+        $futureBookingsSpec = [
+            ['AUR-2026-0106', $guestProfiles[1], $barPlan, 'corporate', '102', 'courtyard-deluxe', 220000, 1, 5, 'SEED-PAY-0106'],
+            ['AUR-2026-0107', $guestProfiles[2], $barPlan, 'direct_web', '203', 'lagoon-terrace', 295000, 3, 7, 'SEED-PAY-0107'],
+            ['AUR-2026-0108', $guestProfiles[4], $stay5Plan, 'direct_web', '302', 'ikoyi-conservatory-suite', 374000, 4, 9, 'SEED-PAY-0108'],
+        ];
+        foreach ($futureBookingsSpec as $idx => [$ref, $gp, $plan, $src, $roomNum, $slug, $rate, $inOffset, $outOffset, $idemKey]) {
+            $nights = $outOffset - $inOffset;
+            $roomSub = $rate * $nights;
+            $tax = round($roomSub * 0.075, 2);
+            $sc = round($roomSub * 0.10, 2);
+            $total = $roomSub + $tax + $sc;
+            $fb = Booking::create([
+                'reference' => $ref,
+                'guest_id' => $gp->id,
+                'rate_plan_id' => $plan->id,
+                'source' => $src,
+                'status' => 'confirmed',
+                'check_in_date' => now()->addDays($inOffset)->toDateString(),
+                'check_out_date' => now()->addDays($outOffset)->toDateString(),
+                'nights' => $nights,
+                'adults' => 2,
+                'children' => 0,
+                'currency' => 'NGN',
+                'total_room_amount' => $roomSub,
+                'tax_amount' => $tax,
+                'service_charge_amount' => $sc,
+                'total_amount' => $total,
+                'created_by_user_id' => $users['front_desk']->id,
+            ]);
+            BookingRoom::create([
+                'booking_id' => $fb->id,
+                'room_type_id' => $roomTypesBySlug[$slug]->id,
+                'room_id' => $roomsByNumber[$roomNum]->id,
+                'nightly_rate' => $rate,
+                'guests_count' => 2,
+                'status' => 'assigned',
+            ]);
+            $ff = Folio::create([
+                'folio_number' => 'FOL-2026-010'.(6 + $idx),
+                'booking_id' => $fb->id,
+                'guest_id' => $gp->id,
+                'folio_type' => 'guest',
+                'status' => 'open',
+                'currency' => 'NGN',
+            ]);
+            $folioService->addCharge($ff, 'room_charge', "{$roomTypesBySlug[$slug]->name} ({$nights} nights)", $nights, $rate, $users['front_desk'], $fb->id);
+            $dep = $paymentService->initiatePayment($ff, [
+                'method' => 'card_online',
+                'gateway' => 'monnify',
+                'amount' => round($total * 0.5, 2),
+                'idempotency_key' => $idemKey,
+                'complete_immediately' => true,
+            ], $users['front_desk']);
+            $dep['payment']->update(['paid_at' => now()->subDays(2 + $idx)]);
+        }
+
+        // 14c. Corporate & Diplomatic Group Blocks
+        $gb1 = GroupBlock::create([
+            'block_code' => 'GRP-ZENITH-EXEC',
+            'name' => 'Zenith West Africa Board Retreat',
+            'organization_name' => 'Accra Sovereign Capital',
+            'contact_email' => 'secretariat@accracapital.gh',
+            'contact_phone' => '+233 30 255 0190',
+            'room_type_id' => $roomTypesBySlug['courtyard-deluxe']->id,
+            'rooms_allocated' => 5,
+            'rooms_picked_up' => 2,
+            'agreed_nightly_rate' => 198000,
+            'check_in_date' => now()->addDays(5)->toDateString(),
+            'check_out_date' => now()->addDays(8)->toDateString(),
+            'cutoff_date' => now()->addDays(2)->toDateString(),
+            'billing_instruction' => 'master_room_only',
+            'status' => 'definite',
+            'notes' => 'Master city ledger covers room + tax; incidentals settled individually via card at departure.',
+        ]);
+
+        GroupBlock::create([
+            'block_code' => 'GRP-UNGA-26',
+            'name' => 'ECOWAS Trade Envoys Delegation',
+            'organization_name' => 'West African Economic Commission',
+            'contact_email' => 'protocol@ecowas-envoys.org',
+            'contact_phone' => '+234 809 440 2100',
+            'room_type_id' => $roomTypesBySlug['lagoon-terrace']->id,
+            'rooms_allocated' => 4,
+            'rooms_picked_up' => 1,
+            'agreed_nightly_rate' => 265000,
+            'check_in_date' => now()->addDays(10)->toDateString(),
+            'check_out_date' => now()->addDays(14)->toDateString(),
+            'cutoff_date' => now()->addDays(6)->toDateString(),
+            'billing_instruction' => 'master_all',
+            'status' => 'definite',
+            'notes' => 'Diplomatic security advance team arriving 24h prior. Pavilion Boardroom II held on standby.',
+        ]);
+
+        GroupBlock::create([
+            'block_code' => 'GRP-LAGOS-ART',
+            'name' => 'Ikoyi Autumn Curators Patron Circle',
+            'organization_name' => 'Atelier Beaux-Arts Paris',
+            'contact_email' => 'patrons@atelierparis.fr',
+            'contact_phone' => '+33 1 42 68 55 00',
+            'room_type_id' => $roomTypesBySlug['ikoyi-conservatory-suite']->id,
+            'rooms_allocated' => 3,
+            'rooms_picked_up' => 0,
+            'agreed_nightly_rate' => 395000,
+            'check_in_date' => now()->addDays(18)->toDateString(),
+            'check_out_date' => now()->addDays(22)->toDateString(),
+            'cutoff_date' => now()->addDays(12)->toDateString(),
+            'billing_instruction' => 'individual_pay',
+            'status' => 'tentative',
+            'notes' => 'Guaranteed welcome champagne amenity and private museum transfer.',
+        ]);
+
+        // 14d. Concierge Chauffeur Fleet, Bell Desk & Valet Logistics
+        ConciergeService::create([
+            'ticket_number' => 'CON-2026-0301',
+            'booking_id' => $b4->id,
+            'guest_id' => $guestProfiles[2]->id,
+            'service_type' => 'airport_transfer',
+            'flight_number' => 'AF 148 (CDG-LOS)',
+            'vehicle_assigned' => 'Mercedes-Maybach S580 (Plate: AUR-01)',
+            'driver_name' => 'Tunde Bakare',
+            'luggage_count' => 3,
+            'tag_numbers' => 'TAG-411, TAG-412, TAG-413',
+            'scheduled_at' => now()->setTime(13, 15),
+            'pickup_location' => 'Murtala Muhammed Intl (LOS VIP Wing)',
+            'dropoff_location' => 'Maison Aurelia Portico',
+            'status' => 'dispatched',
+            'fee_amount' => 145000,
+            'notes' => 'Cold hibiscus towels and gluten-free financiers stocked in cabin.',
+            'assigned_user_id' => $users['front_desk']->id,
+        ]);
+
+        ConciergeService::create([
+            'ticket_number' => 'CON-2026-0302',
+            'booking_id' => $b1->id,
+            'guest_id' => $guestProfiles[0]->id,
+            'service_type' => 'luggage_storage',
+            'luggage_count' => 2,
+            'tag_numbers' => 'VAULT-B04, VAULT-B05',
+            'scheduled_at' => now()->addHours(2),
+            'pickup_location' => 'Suite 301',
+            'dropoff_location' => 'Bell Desk Climate Vault',
+            'status' => 'stored',
+            'fee_amount' => 0,
+            'notes' => 'Two Rimowa garment trunks held prior to evening yacht charter.',
+            'assigned_user_id' => $users['front_desk']->id,
+        ]);
+
+        ConciergeService::create([
+            'ticket_number' => 'CON-2026-0303',
+            'booking_id' => $b2->id,
+            'guest_id' => $guestProfiles[1]->id,
+            'service_type' => 'chauffeur_charter',
+            'vehicle_assigned' => 'Mercedes-Benz V-Class Executive (Plate: AUR-03)',
+            'driver_name' => 'Femi Adeola',
+            'scheduled_at' => now()->addDays(1)->setTime(8, 30),
+            'pickup_location' => 'Maison Aurelia Portico',
+            'dropoff_location' => 'Victoria Island Financial District',
+            'status' => 'scheduled',
+            'fee_amount' => 210000,
+            'notes' => '4-hour standby charter between morning board meetings.',
+            'assigned_user_id' => $users['front_desk']->id,
+        ]);
+
+        ConciergeService::create([
+            'ticket_number' => 'CON-2026-0304',
+            'booking_id' => $b3->id,
+            'guest_id' => $guestProfiles[3]->id,
+            'service_type' => 'valet_parking',
+            'vehicle_assigned' => 'Range Rover Autobiography (Lagos LA-884-IKJ)',
+            'driver_name' => 'Musa Ibrahim',
+            'scheduled_at' => now()->setTime(11, 45),
+            'pickup_location' => 'Portico Driveway',
+            'dropoff_location' => 'Underground Valet Bay V-02',
+            'status' => 'in_progress',
+            'fee_amount' => 0,
+            'notes' => 'Guest departs today at 12:00; bring vehicle forward upon checkout.',
+            'assigned_user_id' => $users['front_desk']->id,
+        ]);
+
+        // 14e. Lost & Found Vault Registry
+        LostAndFoundItem::create([
+            'item_code' => 'LF-2026-0014',
+            'room_id' => $roomsByNumber['202']->id,
+            'guest_id' => $guestProfiles[0]->id,
+            'description' => 'Montblanc Meisterstuck Rose Gold Fountain Pen in Leather Sleeve',
+            'location_found' => 'Room 202 Writing Desk Drawer',
+            'found_by_user_id' => $users['housekeeping']->id,
+            'found_at' => now()->subDays(18),
+            'storage_location' => 'Executive Housekeeping Vault B2 — Drawer 4',
+            'status' => 'logged',
+            'notes' => 'Matched to past guest Ms. Nadia Vance; hold for next arrival collection in Suite 301.',
+        ]);
+
+        LostAndFoundItem::create([
+            'item_code' => 'LF-2026-0015',
+            'room_id' => $roomsByNumber['104']->id,
+            'description' => 'Ivory Cashmere Travel Wrap & Tortoiseshell Sunglasses Case',
+            'location_found' => 'Poolside Cabana 3',
+            'found_by_user_id' => $users['housekeeping']->id,
+            'found_at' => now()->subHours(6),
+            'storage_location' => 'Executive Housekeeping Vault B2 — Shelf 1',
+            'status' => 'logged',
+            'notes' => 'Steamed, bagged, and catalogued for guest inquiry.',
+        ]);
+
+        // 14f. Engineering Plant & Preventive Maintenance Asset Registry
+        $engineeringAssets = [
+            ['AST-HVAC-01', 'York Centrifugal Magnetic-Bearing Chiller #1', 'hvac', 'Central Mechanical Plant (B1)', 'Johnson Controls / York', 'YK-44920-NG', 'operational', now()->subDays(22), now()->addDays(38), 'Supply 6.8C / Return 12.1C / 68% Load'],
+            ['AST-ELV-01', 'Otis Gen2 Destination Control Lift A', 'elevator', 'Main Atrium Core', 'Otis Elevator Co.', 'OT-99210-IK', 'operational', now()->subDays(14), now()->addDays(16), '0.02g vibration / 1,420 cycles/wk'],
+            ['AST-GEN-01', 'Caterpillar C18 550kVA Acoustic Standby Generator', 'power_gen', 'Acoustic Power Bunker East', 'Caterpillar', 'CAT-C18-7781', 'operational', now()->subDays(10), now()->addDays(20), 'Fuel 94% / Battery 27.6V / Auto-ATS Ready'],
+            ['AST-WTP-01', 'Pentair Ultra-Filtration & UV Potable Water Plant', 'water_plant', 'North Utility Vault', 'Pentair Commercial', 'PT-RO-5512', 'attention_required', now()->subDays(40), now()->addDays(2), 'TDS 42 ppm / Membrane dP 1.4 bar (Backwash Due)'],
+            ['AST-SPA-01', 'Calorex Thermal Pool & Hammam Heat Pump', 'pool_spa', 'Botanical Spa Plantroom', 'Calorex UK', 'CX-3310-SPA', 'operational', now()->subDays(7), now()->addDays(23), 'Pool 37.5C / pH 7.3 / Free Cl 1.8 ppm'],
+            ['AST-FLS-01', 'Honeywell Notifier Addressable Fire & Life Safety Panel', 'life_safety', '24/7 Security Command', 'Honeywell', 'HW-NFS2-3030', 'operational', now()->subDays(12), now()->addDays(18), '418 Loops Normal / 0 Faults / Battery Backup 100%'],
+        ];
+        foreach ($engineeringAssets as [$code, $name, $cat, $loc, $mfg, $serial, $st, $lastSvc, $nextSvc, $reading]) {
+            EngineeringAsset::create([
+                'asset_code' => $code,
+                'name' => $name,
+                'category' => $cat,
+                'location' => $loc,
+                'manufacturer' => $mfg,
+                'serial_number' => $serial,
+                'status' => $st,
+                'last_serviced_at' => $lastSvc->toDateString(),
+                'next_service_due_at' => $nextSvc->toDateString(),
+                'reading_metric' => $reading,
             ]);
         }
 

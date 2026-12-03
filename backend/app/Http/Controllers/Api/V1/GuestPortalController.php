@@ -59,6 +59,7 @@ class GuestPortalController extends Controller
             'orders.outlet',
             'serviceBookings',
             'conciergeMessages.sender:id,name',
+            'conciergeServices',
             'review',
         ])
             ->where('guest_id', $guest->id)
@@ -124,14 +125,22 @@ class GuestPortalController extends Controller
             'id_number' => ['required', 'string', 'min:4', 'max:60'],
             'nationality' => ['nullable', 'string', 'max:80'],
             'arrival_time' => ['required', 'string', 'max:20'],
+            'wakeup_call_at' => ['nullable', 'string', 'max:20'],
             'special_requests' => ['nullable', 'string', 'max:1000'],
             'preferences' => ['nullable'],
+            'allergies' => ['nullable'],
             'id_document' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
         ]);
 
         if (is_string($validated['preferences'] ?? null)) {
             $decoded = json_decode($validated['preferences'], true);
             $validated['preferences'] = is_array($decoded) ? $decoded : [];
+        }
+        if (is_string($validated['allergies'] ?? null)) {
+            $decodedAllergies = json_decode($validated['allergies'], true);
+            $validated['allergies'] = is_array($decodedAllergies)
+                ? $decodedAllergies
+                : array_values(array_filter(array_map('trim', explode(',', $validated['allergies']))));
         }
 
         if ($request->hasFile('id_document')) {
