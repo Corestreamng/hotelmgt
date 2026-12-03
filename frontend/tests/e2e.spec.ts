@@ -1,0 +1,204 @@
+import { expect, Page, test } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const SCREENSHOT_DIR = path.resolve(process.cwd(), 'tests/screenshots');
+fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+
+async function loginAs(page: Page, email: string, expectedPathPrefix: string) {
+  await page.goto('/login');
+  await page.fill('input[type="email"]', email);
+  await page.fill('input[type="password"]', 'Password123!');
+  await page.click('button[type="submit"]');
+  await page.waitForURL((url) => url.pathname.startsWith(expectedPathPrefix), { timeout: 15_000 });
+}
+
+test.describe.serial('Maison Aurelia E2E Journeys & Responsive Audit', () => {
+  test('Journey 1: Visitor searches availability with promo, locks suite, and pays cashless for sequential PDF receipt', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('response', (res) => {
+      if (res.status() >= 500) errors.push(`${res.status()} ${res.url()}`);
+    });
+
+    await page.goto('/');
+    await expect(page.locator('h1')).toContainText('Limestone calm');
+
+    // Search via availability bar
+    await page.fill('#hero-promo', 'AURELIA15');
+    await page.click('button:has-text("Check Availability")');
+    await page.waitForURL(/\/book/);
+
+    await expect(page.locator('h1')).toContainText('Reserve Your Stay');
+    await page.locator('button:has-text("Select Suite")').first().click();
+
+    await page.fill('#bk-fn', 'Olusegun');
+    await page.fill('#bk-ln', 'Balogun');
+    await page.fill('#bk-email', `e2e.guest.${Date.now()}@example.com`);
+    await page.fill('#bk-phone', '+2348035550199');
+    await page.click('button:has-text("Lock Suite")');
+
+    await expect(page.getByText('Reference')).toBeVisible({ timeout: 10_000 });
+    await page.locator('button:has-text("Authorize")').click();
+
+    await expect(page.getByText('Reservation Confirmed & Paid')).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByRole('button', { name: /Download PDF Receipt/i })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('Journey 2: Guest completes digital check-in (with ID), orders dining, reserves spa, and messages concierge', async ({ page }) => {
+    await loginAs(page, 'guest@maisonaurelia.com', '/guest');
+    await expect(page.getByText(/Tier/i)).toBeVisible({ timeout: 10_000 });
+
+    // Switch to confirmed arrival if available to complete Pre-Arrival Digital Check-In
+    const confirmedPill = page.locator('button:has-text("confirmed")').first();
+    if (await confirmedPill.count()) {
+      await confirmedPill.click();
+    }
+    const idNumInput = page.locator('#dci-num');
+    if (await idNumInput.count()) {
+      await idNumInput.fill('A99441122');
+      await page.fill('#dci-eta', '15:30');
+      await page.click('button[type="submit"]:has-text("Complete Digital Check-In")');
+      await expect(page.getByText(/Digital check-in/i).first()).toBeVisible({ timeout: 10_000 });
+    }
+
+    // Select checked_in stay for in-suite dining & concierge
+    const inHousePill = page.locator('button:has-text("checked in")').first();
+    if (await inHousePill.count()) {
+      await inHousePill.click();
+    }
+
+    // Order in-suite dining
+    const incBtn = page.locator('button[aria-label^="Increase "]').first();
+    if (await incBtn.count()) {
+      await incBtn.click();
+      await page.click('button:has-text("Send Order to Kitchen")');
+      await expect(page.getByText(/In-suite dining order sent/i)).toBeVisible({ timeout: 10_000 });
+    }
+
+    // Send concierge message
+    await page.fill('input[placeholder*="Request chauffeur"]', 'Please arrange espresso service for 07:00.');
+    await page.click('button:has-text("Send"):not(:has-text("Order"))');
+    await expect(page.getByText('Please arrange espresso service for 07:00.')).toBeVisible({ timeout: 10_000 });
+  });
+
+  test('Journey 3: Front desk check-in, digital key, unpaid checkout block, settlement, and clean check-out', async ({ page }) => {
+    await loginAs(page, 'frontdesk@maisonaurelia.com', '/staff/front-desk');
+    await expect(page.getByRole('heading', { name: /Front Desk/i })).toBeVisible();
+
+    // Manage first arrival and complete check-in
+    const manageArrivalBtn = page.locator('table').first().locator('button:has-text("Manage")').first();
+    await manageArrivalBtn.click();
+    await page.click('button:has-text("Complete Check-In")');
+    await expect(page.getByText(/Digital key issued/i)).toBeVisible({ timeout: 10_000 });
+
+    // Post an extra laundry charge so balance > 0, then verify Check-Out blocks
+    await page.fill('input[placeholder*="Post extra charge"]', 'Express Pressing');
+    await page.fill('input[placeholder="NGN"]', '25000');
+    await page.click('button:has-text("Post")');
+    await expect(page.getByText(/Charge posted to folio/i)).toBeVisible({ timeout: 10_000 });
+
+    await page.click('button:has-text("Complete Check-Out")');
+    await expect(page.getByText(/Check-out blocked/i)).toBeVisible({ timeout: 10_000 });
+
+    // Settle remaining cashless balance via POS / card, then check out cleanly
+    await page.locator('button:has-text("Authorize")').click();
+    await expect(page.getByText(/Cashless payment settled/i)).toBeVisible({ timeout: 10_000 });
+
+    await page.click('button:has-text("Complete Check-Out")');
+    await expect(page.getByText(/Check-out complete/i)).toBeVisible({ timeout: 10_000 });
+  });
+
+  test('Journey 4 & 5: Housekeeping turns dirty room and Maintenance + Restaurant queues complete end-to-end', async ({ page }) => {
+    // Housekeeping
+    await loginAs(page, 'housekeeping@maisonaurelia.com', '/staff/housekeeping');
+    const startTurn = page.locator('button:has-text("Start Turn")').first();
+    if (await startTurn.count()) {
+      await startTurn.click();
+      await expect(page.getByText(/Housekeeping board & room readiness updated/i)).toBeVisible({ timeout: 10_000 });
+    }
+
+    // Maintenance
+    await loginAs(page, 'maintenance@maisonaurelia.com', '/staff/maintenance');
+    await page.fill('input[placeholder*="Location"]', 'Room 203');
+    await page.fill('input[placeholder="Fault title"]', 'Terrace lantern dim');
+    await page.fill('textarea[placeholder*="Detailed observation"]', 'Needs warm bulb replacement.');
+    await page.click('button:has-text("Submit Fault Ticket")');
+    await expect(page.getByText(/Engineering fault logged/i)).toBeVisible({ timeout: 10_000 });
+
+    // Restaurant kitchen queue
+    await loginAs(page, 'restaurant@maisonaurelia.com', '/staff/restaurant');
+    await page.click('button:has-text("Send Order for")');
+    await expect(page.getByText(/Dine-in order sent to kitchen display/i)).toBeVisible({ timeout: 10_000 });
+    const fireBtn = page.locator('button:has-text("Fire Kitchen")').first();
+    if (await fireBtn.count()) {
+      await fireBtn.click();
+      await expect(page.getByText(/Kitchen order status advanced/i)).toBeVisible({ timeout: 10_000 });
+    }
+  });
+
+  test('Journey 6: Admin role scope, tax setting update, self-suspend protection, and filtered audit log', async ({ page }) => {
+    await loginAs(page, 'admin@maisonaurelia.com', '/admin');
+    await expect(page.getByRole('heading', { name: /System Administration/i })).toBeVisible();
+
+    // Verify self-suspend guard in UI / API
+    const selfSuspendRow = page.locator('tr', { hasText: 'admin@maisonaurelia.com' });
+    await selfSuspendRow.locator('button:has-text("Suspend")').click();
+    // Account stays Active
+    await expect(selfSuspendRow.getByText('Active')).toBeVisible();
+
+    // Update Taxes & FX tab
+    await page.click('button:has-text("Taxes, FX & Rates")');
+    await page.click('button:has-text("Save VAT %")');
+    await expect(page.getByText(/Setting hotel.tax_rate updated/i)).toBeVisible({ timeout: 10_000 });
+
+    // Inspect Audit Trail tab with filter
+    await page.click('button:has-text("Audit Trail")');
+    await expect(page.getByText(/Immutable Audit Trail/i)).toBeVisible();
+  });
+
+  test('Responsive Viewport Audit & Screenshot Capture (375px, 768px, 1440px)', async ({ page }) => {
+    const viewports: Array<{ name: string; width: number; height: number }> = [
+      { name: '375px', width: 375, height: 812 },
+      { name: '768px', width: 768, height: 1024 },
+      { name: '1440px', width: 1440, height: 900 },
+    ];
+
+    const publicPages = [
+      { key: 'home', path: '/' },
+      { key: 'booking', path: '/book' },
+    ];
+
+    for (const vp of viewports) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      for (const p of publicPages) {
+        await page.goto(p.path);
+        await page.waitForLoadState('networkidle');
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(overflow, `Horizontal overflow on ${p.key} at ${vp.name}`).toBeLessThanOrEqual(2);
+        await page.screenshot({ path: path.join(SCREENSHOT_DIR, `${p.key}-${vp.name}.png`), fullPage: false });
+      }
+    }
+
+    // Authenticated portals
+    const portals = [
+      { key: 'guest', email: 'guest@maisonaurelia.com', path: '/guest' },
+      { key: 'front-desk', email: 'frontdesk@maisonaurelia.com', path: '/staff/front-desk' },
+      { key: 'management', email: 'manager@maisonaurelia.com', path: '/management' },
+      { key: 'admin', email: 'admin@maisonaurelia.com', path: '/admin' },
+    ];
+
+    for (const portal of portals) {
+      await loginAs(page, portal.email, portal.path);
+      await page.waitForLoadState('networkidle');
+      for (const vp of viewports) {
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        await page.waitForTimeout(300);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(overflow, `Horizontal overflow on ${portal.key} at ${vp.name}`).toBeLessThanOrEqual(2);
+        await page.screenshot({ path: path.join(SCREENSHOT_DIR, `${portal.key}-${vp.name}.png`), fullPage: false });
+      }
+    }
+  });
+});

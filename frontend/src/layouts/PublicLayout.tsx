@@ -3,11 +3,13 @@ import { Link, NavLink } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { Currency, Locale, t } from '@/lib/i18n';
+import { getPropertyBrand } from '@/config/property';
 import { HotelImage } from '@/components/ui/HotelImage';
 
 export function PublicLayout({ children }: { children: React.ReactNode }) {
   const { user, locale, setLocale, currency, setCurrency } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const brand = getPropertyBrand();
 
   const navItems = [
     ['/', t(locale, 'brand') === 'Maison Aurelia' ? 'Sanctuary' : 'Home'],
@@ -86,14 +88,14 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
 
             <Link
               to={portalLink[0]}
-              className="rounded-control border border-border-strong px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-subtle"
+              className="whitespace-nowrap rounded-control border border-border-strong px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-subtle"
             >
               {portalLink[1]}
             </Link>
 
             <Link
               to="/book"
-              className="rounded-control bg-forest px-4 py-2 text-xs font-semibold uppercase tracking-label text-ink-inverse hover:bg-forest-deep"
+              className="whitespace-nowrap rounded-control bg-forest px-4 py-2 text-xs font-semibold uppercase tracking-label text-ink-inverse hover:bg-forest-deep"
             >
               {t(locale, 'reserve')}
             </Link>
@@ -154,7 +156,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
           <div className="md:col-span-2">
             <HotelImage imageKey="logo_light" className="h-8 w-auto" />
             <p className="mt-4 max-w-md text-sm text-stone-200">
-              14 Bourdillon Crescent, Ikoyi, Lagos. Twenty-four limestone rooms and residences arranged around an olive courtyard, seasonal dining room, and thermal botanical spa.
+              {brand.address}. Twenty-four limestone rooms and residences arranged around an olive courtyard, seasonal dining room, and thermal botanical spa.
             </p>
             <p className="mt-4 text-xs uppercase tracking-label text-champagne-soft">{t(locale, 'cashlessNotice')}</p>
           </div>
@@ -163,7 +165,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
             <ul className="mt-3 space-y-2 text-sm text-stone-200">
               <li><Link to="/rooms" className="hover:text-champagne-soft">Rooms &amp; Suites</Link></li>
               <li><Link to="/dining" className="hover:text-champagne-soft">The Veranda &amp; Amber Bar</Link></li>
-              <li><Link to="/spa" className="hover:text-champagne-soft">Aurelia Botanical Spa</Link></li>
+              <li><Link to="/spa" className="hover:text-champagne-soft">Botanical Spa</Link></li>
               <li><Link to="/events" className="hover:text-champagne-soft">Pavilion &amp; Boardrooms</Link></li>
             </ul>
           </div>
@@ -173,7 +175,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
               <li><Link to="/book" className="hover:text-champagne-soft">Book Direct</Link></li>
               <li><Link to="/guest" className="hover:text-champagne-soft">Guest Portal</Link></li>
               <li><Link to="/login" className="hover:text-champagne-soft">Staff &amp; Management Sign-In</Link></li>
-              <li className="pt-2 text-xs text-stone-300">+234 1 271 8400 · concierge@maisonaurelia.com</li>
+              <li className="pt-2 text-xs text-stone-300">{brand.phone} · {brand.email}</li>
             </ul>
           </div>
         </div>

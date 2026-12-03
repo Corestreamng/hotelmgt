@@ -294,7 +294,7 @@ export function GuestPortalPage() {
             {activeStay && (
               <div className="grid gap-6 lg:grid-cols-12">
                 {/* Left Column: Suite Key, Pre-arrival, Services, Concierge */}
-                <div className="lg:col-span-7 space-y-6">
+                <div className="min-w-0 lg:col-span-7 space-y-6">
                   <Card className="p-5 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
@@ -470,7 +470,7 @@ export function GuestPortalPage() {
 
                   {/* Service Requests: Housekeeping, Spa, Maintenance */}
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <Card className="p-4 space-y-3">
+                    <Card className="min-w-0 p-4 space-y-3">
                       <h3 className="flex items-center gap-2 font-serif text-xl font-medium text-ink">
                         <BedDouble className="h-4 w-4 text-champagne" aria-hidden="true" />
                         <span>Housekeeping Request</span>
@@ -481,14 +481,14 @@ export function GuestPortalPage() {
                         Request Room Refresh
                       </Button>
                       {(data?.housekeeping_requests ?? []).map((t) => (
-                        <div key={t.uuid} className="flex items-center justify-between text-xs text-ink-muted">
-                          <span className="truncate">{t.linen_notes || t.task_type}</span>
+                        <div key={t.uuid} className="flex min-w-0 items-center justify-between gap-2 text-xs text-ink-muted">
+                          <span className="min-w-0 truncate">{t.linen_notes || t.task_type}</span>
                           <Badge tone={t.status === 'completed' || t.status === 'inspected' ? 'success' : 'info'}>{t.status}</Badge>
                         </div>
                       ))}
                     </Card>
 
-                    <Card className="p-4 space-y-3">
+                    <Card className="min-w-0 p-4 space-y-3">
                       <h3 className="flex items-center gap-2 font-serif text-xl font-medium text-ink">
                         <Wrench className="h-4 w-4 text-champagne" aria-hidden="true" />
                         <span>Report Suite Fault</span>
@@ -499,8 +499,8 @@ export function GuestPortalPage() {
                         Log Maintenance Ticket
                       </Button>
                       {(data?.maintenance_reports ?? []).map((m) => (
-                        <div key={m.uuid} className="flex items-center justify-between text-xs text-ink-muted">
-                          <span className="truncate">{m.title}</span>
+                        <div key={m.uuid} className="flex min-w-0 items-center justify-between gap-2 text-xs text-ink-muted">
+                          <span className="min-w-0 truncate">{m.title}</span>
                           <Badge tone={m.status === 'resolved' ? 'success' : 'warning'}>{m.status}</Badge>
                         </div>
                       ))}
@@ -615,12 +615,12 @@ export function GuestPortalPage() {
                       }}
                       className="flex gap-2"
                     >
-                      <input
-                        value={chatBody}
-                        onChange={(e) => setChatBody(e.target.value)}
-                        placeholder="Request chauffeur, late check-out, dining table..."
-                        className="flex-1 rounded-control border border-border bg-surface px-3 py-2 text-xs"
-                      />
+                        <input
+                          value={chatBody}
+                          onChange={(e) => setChatBody(e.target.value)}
+                          placeholder="Request chauffeur, late check-out, dining table..."
+                          className="min-w-0 flex-1 rounded-control border border-border bg-surface px-3 py-2 text-xs"
+                        />
                       <Button type="submit" size="sm" loading={sendChat.isPending}>
                         <Send className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Send</span>
@@ -630,7 +630,7 @@ export function GuestPortalPage() {
                 </div>
 
                 {/* Right Column: Live Folio, Receipts & Post-Stay Review */}
-                <div className="lg:col-span-5 space-y-6">
+                <div className="min-w-0 lg:col-span-5 space-y-6">
                   {activeStay.primary_folio && (
                     <Card className="p-5 space-y-4">
                       <div className="flex items-center justify-between border-b border-border pb-3">

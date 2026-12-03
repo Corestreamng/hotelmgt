@@ -302,7 +302,7 @@ export function ManagementDashboardPage() {
                 </form>
               </Card>
 
-              <Card className="lg:col-span-7 p-5 space-y-3">
+              <Card className="min-w-0 lg:col-span-7 p-5 space-y-3">
                 <h2 className="font-serif text-2xl font-medium text-ink">Night Audit &amp; Variance Ledger</h2>
                 <div className="table-wrapper">
                   <table className="data-table text-xs">

@@ -62,7 +62,7 @@ export function FrontDeskPage() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<'desk' | 'rack' | 'concierge' | 'walkin' | 'guests'>('desk');
   const [banner, setBanner] = useState<{ tone: 'success' | 'error'; msg: string } | null>(null);
-  const [activeBooking, setActiveBooking] = useState<BookingDto | null>(null);
+  const [selectedBooking, setActiveBooking] = useState<BookingDto | null>(null);
   const [checkInRoomId, setCheckInRoomId] = useState<number | ''>('');
   const [overrideReason, setOverrideReason] = useState('');
   const [moveRoomId, setMoveRoomId] = useState<number | ''>('');
@@ -90,6 +90,12 @@ export function FrontDeskPage() {
     queryFn: () => apiRequest<WorkspaceDto>('/front-desk/workspace'),
     refetchInterval: 15000,
   });
+
+  const activeBooking = selectedBooking && data
+    ? ([...data.arrivals, ...data.in_house, ...data.departures, ...data.bookings.data].find(
+        (b) => b.uuid === selectedBooking.uuid
+      ) ?? selectedBooking)
+    : selectedBooking;
 
   const { data: guestList } = useQuery({
     queryKey: ['front-desk-guests'],
@@ -267,7 +273,7 @@ export function FrontDeskPage() {
         ) : tab === 'desk' ? (
           <div className="grid gap-6 lg:grid-cols-2">
             {/* Arrivals */}
-            <Card className="p-4 space-y-3">
+            <Card className="min-w-0 p-4 space-y-3">
               <h2 className="font-serif text-2xl font-medium text-ink">Arrivals</h2>
               <div className="table-wrapper">
                 <table className="data-table text-xs">
@@ -310,7 +316,7 @@ export function FrontDeskPage() {
             </Card>
 
             {/* In-House & Departures */}
-            <Card className="p-4 space-y-3">
+            <Card className="min-w-0 p-4 space-y-3">
               <h2 className="font-serif text-2xl font-medium text-ink">In-House &amp; Departures</h2>
               <div className="table-wrapper">
                 <table className="data-table text-xs">

@@ -14,3 +14,5 @@ frontend/dist/
 frontend/.env
 playwright-report/
 test-results/
+frontend/test-results/
+frontend/tests/screenshots/

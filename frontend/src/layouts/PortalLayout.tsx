@@ -226,27 +226,27 @@ export function PortalLayout({
 
       {/* Main content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-border bg-surface-elevated/95 px-4 py-2.5 backdrop-blur-sm sm:px-6">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border bg-surface-elevated/95 px-3 py-2.5 backdrop-blur-sm sm:gap-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
               aria-label="Open workspace navigation"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-border lg:hidden"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control border border-border lg:hidden"
             >
               <Menu className="h-4 w-4" />
             </button>
             {isStaffUser ? (
               <CommandPalette />
             ) : (
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-label text-ink-muted">
-                <LayoutDashboard className="h-4 w-4 text-champagne" strokeWidth={1.6} aria-hidden="true" />
-                <span>{portalTitle}</span>
+              <div className="flex min-w-0 items-center gap-2 text-xs font-semibold uppercase tracking-label text-ink-muted">
+                <LayoutDashboard className="h-4 w-4 shrink-0 text-champagne" strokeWidth={1.6} aria-hidden="true" />
+                <span className="truncate">{portalTitle}</span>
               </div>
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <label htmlFor="portal-currency" className="visually-hidden">
               Display Currency
             </label>

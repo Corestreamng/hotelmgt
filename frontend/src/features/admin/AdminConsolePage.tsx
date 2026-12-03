@@ -241,7 +241,7 @@ export function AdminConsolePage() {
         ) : adminTab === 'users' ? (
           <div className="space-y-6">
             <div className="grid gap-6 lg:grid-cols-12">
-              <Card className="lg:col-span-8 p-5 space-y-3">
+              <Card className="min-w-0 lg:col-span-8 p-5 space-y-3">
                 <h2 className="flex items-center gap-2 font-serif text-2xl font-medium text-ink">
                   <ShieldCheck className="h-5 w-5 text-champagne" aria-hidden="true" />
                   <span>Users &amp; Role Scope</span>

@@ -6,6 +6,7 @@ import { ArrowRight, Calendar, MapPin, ShieldCheck } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatMoney, t } from '@/lib/i18n';
+import { getPropertyBrand } from '@/config/property';
 import { PublicLayout } from '@/layouts/PublicLayout';
 import { HotelImage } from '@/components/ui/HotelImage';
 import { Button, Skeleton } from '@/components/ui/Primitives';
@@ -37,6 +38,7 @@ interface OverviewDto {
 
 export function HomePage() {
   const { locale, currency } = useAuth();
+  const brand = getPropertyBrand();
   const navigate = useNavigate();
   const today = new Date().toISOString().slice(0, 10);
   const twoDays = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
@@ -64,8 +66,8 @@ export function HomePage() {
     <PublicLayout>
       {/* Full-bleed Hero */}
       <section className="relative min-h-[78vh] overflow-hidden bg-forest-deep text-ivory">
-        <HotelImage imageKey="hero_home" priority className="absolute inset-0 h-full w-full opacity-70" />
-        <div className="absolute inset-0 bg-gradient-to-t from-forest-deep via-forest-deep/40 to-transparent" />
+        <HotelImage imageKey="hero_home" priority className="absolute inset-0 h-full w-full opacity-55" />
+        <div className="absolute inset-0 bg-gradient-to-t from-forest-deep via-forest-deep/75 to-forest-deep/25" />
 
         <div className="relative mx-auto flex min-h-[78vh] max-w-7xl flex-col justify-end px-4 pb-12 pt-24 sm:px-6 lg:px-8">
           <motion.div
@@ -75,7 +77,7 @@ export function HomePage() {
             className="max-w-3xl"
           >
             <p className="text-xs font-semibold uppercase tracking-editorial text-champagne-soft">
-              14 Bourdillon Crescent &middot; Ikoyi, Lagos
+              {brand.address}
             </p>
             <h1 className="mt-4 font-serif text-5xl font-medium tracking-tight sm:text-6xl lg:text-7xl">
               Limestone calm, tailored to unhurried stays.
@@ -323,7 +325,7 @@ export function HomePage() {
                   <div className="flex items-center gap-3">
                     <MapPin className="h-5 w-5 text-champagne-soft shrink-0" strokeWidth={1.6} aria-hidden="true" />
                     <div>
-                      <div className="font-serif text-lg">14 Bourdillon Crescent, Ikoyi</div>
+                      <div className="font-serif text-lg">{brand.address}</div>
                       <div className="text-xs text-stone-300">25 minutes from Murtala Muhammed Executive Jet Terminal</div>
                     </div>
                   </div>

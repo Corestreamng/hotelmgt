@@ -5,17 +5,9 @@ import { useAuth } from '@/lib/auth';
 import { ApiError } from '@/lib/api';
 import { HotelImage } from '@/components/ui/HotelImage';
 import { Button, StatusBanner } from '@/components/ui/Primitives';
+import { getPropertyBrand } from '@/config/property';
 
-const DEMO_ACCOUNTS = [
-  { role: 'Guest (Nadia Vance)', email: 'guest@maisonaurelia.com', dest: '/guest' },
-  { role: 'Front Desk', email: 'frontdesk@maisonaurelia.com', dest: '/staff/front-desk' },
-  { role: 'Housekeeping', email: 'housekeeping@maisonaurelia.com', dest: '/staff/housekeeping' },
-  { role: 'Restaurant & Kitchen', email: 'restaurant@maisonaurelia.com', dest: '/staff/restaurant' },
-  { role: 'Maintenance', email: 'maintenance@maisonaurelia.com', dest: '/staff/maintenance' },
-  { role: 'Accountant', email: 'accountant@maisonaurelia.com', dest: '/management' },
-  { role: 'General Manager', email: 'manager@maisonaurelia.com', dest: '/management' },
-  { role: 'System Admin', email: 'admin@maisonaurelia.com', dest: '/admin' },
-];
+const DEMO_ACCOUNTS = getPropertyBrand().demoAccounts;
 
 export function AuthPage() {
   const { login, register } = useAuth();
