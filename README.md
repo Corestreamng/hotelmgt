@@ -13,7 +13,7 @@ A unified, strictly cashless luxury hospitality platform built with **Laravel 11
 ```bash
 git clone <repository-url> hotelmgt && cd hotelmgt
 cp backend/.env.example backend/.env
-docker compose up -d --build
+DOCKER_BUILDKIT=0 COMPOSE_DOCKER_CLI_BUILD=0 docker compose up -d --build
 docker compose exec backend php artisan key:generate
 docker compose exec backend php artisan migrate:fresh --seed
 ```

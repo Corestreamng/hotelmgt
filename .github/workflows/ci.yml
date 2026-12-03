@@ -23,6 +23,9 @@ jobs:
         run: ./vendor/bin/pint --test
       - name: Run Pest test suite
         working-directory: backend
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ":memory:"
         run: ./vendor/bin/pest
 
   frontend:

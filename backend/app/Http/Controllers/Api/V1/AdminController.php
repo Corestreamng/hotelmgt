@@ -91,6 +91,9 @@ class AdminController extends Controller
         ]);
 
         $before = ['roles' => $target->getRoleNames()->toArray(), 'is_active' => $target->is_active];
+        if ($target->id === $request->user()->id && ($validated['is_active'] ?? true) === false) {
+            return ApiResponse::error('You cannot suspend your own active administrator account.', 422);
+        }
         $target->syncRoles([$validated['role']]);
         if (array_key_exists('is_active', $validated)) {
             $target->update(['is_active' => $validated['is_active']]);
