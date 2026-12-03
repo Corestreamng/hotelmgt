@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Database, KeyRound, Percent, Plus, RefreshCw, ShieldCheck, Sliders, UserPlus, UtensilsCrossed } from 'lucide-react';
+import { Building2, Database, Globe, KeyRound, Percent, Plus, RefreshCw, ShieldCheck, Sliders, UserPlus, UtensilsCrossed } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { Currency, formatMoney, setFxRatesFromSettings } from '@/lib/i18n';
@@ -28,6 +28,7 @@ interface AdminOverviewDto {
   };
   audit_logs: Array<{ uuid: string; action: string; auditable_type: string; reason: string | null; created_at: string; user?: { id: number; name: string } }>;
   backups: Array<{ name: string; size_bytes: number; modified_at: string }>;
+  properties?: Array<{ uuid: string; code: string; name: string; city: string; rooms_count: number; status: string; is_flagship: boolean }>;
 }
 
 export function AdminConsolePage() {
@@ -66,6 +67,12 @@ export function AdminConsolePage() {
   const [intSms, setIntSms] = useState<'log' | 'termii'>('log');
   const [intTermiiSender, setIntTermiiSender] = useState('Aurelia');
   const [intNewPublicKey, setIntNewPublicKey] = useState('');
+
+  // Property creation
+  const [propCode, setPropCode] = useState('');
+  const [propName, setPropName] = useState('');
+  const [propCity, setPropCity] = useState('');
+  const [propRooms, setPropRooms] = useState('20');
 
   // Audit filters
   const [auditAction, setAuditAction] = useState('');
@@ -206,6 +213,26 @@ export function AdminConsolePage() {
   const syncChannels = useMutation({
     mutationFn: () => apiRequest<{ sync_id: string; channel: string }>('/admin/channel-manager/sync', { method: 'POST' }),
     onSuccess: (res) => refresh(`Channel manager synced (${res.channel} · ${res.sync_id}).`),
+  });
+
+  const createProperty = useMutation({
+    mutationFn: () =>
+      apiRequest('/admin/properties', {
+        method: 'POST',
+        body: JSON.stringify({
+          code: propCode,
+          name: propName,
+          city: propCity,
+          rooms_count: Number(propRooms),
+          status: 'active',
+        }),
+      }),
+    onSuccess: () => {
+      setPropCode('');
+      setPropName('');
+      setPropCity('');
+      refresh('Enterprise property registered in group portfolio.');
+    },
   });
 
   const activeRole = data?.roles.find((r) => r.id === (selectedRoleId || data?.roles[1]?.id)) ?? data?.roles[0];
@@ -543,6 +570,50 @@ export function AdminConsolePage() {
                   <div key={b.name} className="rounded bg-surface-subtle px-3 py-2 flex justify-between">
                     <span className="font-mono truncate">{b.name}</span>
                     <span className="text-ink-muted">{b.size_bytes} B</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="border-t border-border pt-3 space-y-2 text-xs">
+                <h3 className="flex items-center gap-1.5 font-semibold text-ink">
+                  <Globe className="h-4 w-4 text-champagne" aria-hidden="true" /> Open API &amp; 24/7 Hospitality SLA
+                </h3>
+                <div className="rounded border border-border bg-surface-subtle p-2.5 font-mono text-[11px] space-y-1 text-ink-secondary">
+                  <div>REST Base: /api/v1 &middot; OpenAPI Specs: /docs/api</div>
+                  <div>Webhooks: /api/v1/webhooks/payments/{'{monnify|paystack|flutterwave}'}</div>
+                  <div>Support SLA: 99.98% Uptime · P1 &lt;15m Response · v2.4.0-pms</div>
+                </div>
+              </div>
+            </Card>
+
+            <Card className="lg:col-span-2 p-5 space-y-4">
+              <h2 className="flex items-center gap-2 font-serif text-xl font-medium text-ink">
+                <Building2 className="h-4 w-4 text-champagne" aria-hidden="true" />
+                <span>Multi-Property Portfolio &amp; Franchise Registry</span>
+              </h2>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  createProperty.mutate();
+                }}
+                className="grid gap-2 sm:grid-cols-5 text-xs"
+              >
+                <input required value={propCode} onChange={(e) => setPropCode(e.target.value)} placeholder="Code (e.g. AUR-ACC-04)" className="rounded border border-border bg-surface px-2.5 py-1.5 font-mono uppercase" />
+                <input required value={propName} onChange={(e) => setPropName(e.target.value)} placeholder="Property Name" className="sm:col-span-2 rounded border border-border bg-surface px-2.5 py-1.5" />
+                <input required value={propCity} onChange={(e) => setPropCity(e.target.value)} placeholder="City" className="rounded border border-border bg-surface px-2.5 py-1.5" />
+                <div className="flex gap-1.5">
+                  <input type="number" min={1} value={propRooms} onChange={(e) => setPropRooms(e.target.value)} className="w-16 rounded border border-border bg-surface px-2 py-1.5 font-mono" />
+                  <Button type="submit" size="sm" loading={createProperty.isPending} className="flex-1">Add Property</Button>
+                </div>
+              </form>
+              <div className="grid gap-2 sm:grid-cols-3 text-xs">
+                {(data.properties ?? []).map((p) => (
+                  <div key={p.uuid} className="rounded border border-border bg-surface p-3 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-ink"><span className="font-mono text-champagne mr-1.5">{p.code}</span>{p.name}</div>
+                      <div className="text-ink-muted">{p.city} &middot; {p.rooms_count} suites</div>
+                    </div>
+                    <Badge tone={p.status === 'active' ? 'success' : 'champagne'}>{p.status}</Badge>
                   </div>
                 ))}
               </div>

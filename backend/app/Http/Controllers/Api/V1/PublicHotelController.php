@@ -17,6 +17,7 @@ use App\Domain\Reservations\Models\RoomType;
 use App\Domain\Reservations\Services\AvailabilityService;
 use App\Domain\Reservations\Services\BookingService;
 use App\Domain\Reservations\Services\CalendarIcsService;
+use App\Domain\Reservations\Services\FrontDeskService;
 use App\Domain\Shared\Http\ApiResponse;
 use App\Domain\Staff\Models\Setting;
 use App\Http\Controllers\Controller;
@@ -35,7 +36,8 @@ class PublicHotelController extends Controller
         private readonly CalendarIcsService $calendarIcs,
         private readonly ReceiptService $receiptService,
         private readonly SpaEventsService $spaService,
-        private readonly FolioService $folioService
+        private readonly FolioService $folioService,
+        private readonly FrontDeskService $frontDeskService
     ) {}
 
     public function overview(): JsonResponse
@@ -227,5 +229,71 @@ class PublicHotelController extends Controller
             'payment' => $paymentResult['payment'] ?? null,
             'gateway_data' => $paymentResult['gateway_data'] ?? null,
         ], 'Spa / Event reservation & cashless deposit processed.', 201);
+    }
+
+    public function kioskLookup(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'reference' => ['required', 'string', 'max:40'],
+            'last_name' => ['required', 'string', 'max:80'],
+        ]);
+
+        $ref = strtoupper(trim($validated['reference']));
+        $last = strtolower(trim($validated['last_name']));
+
+        $booking = Booking::with(['guest', 'bookingRooms.roomType', 'bookingRooms.room', 'primaryFolio.items', 'primaryFolio.receipts'])
+            ->where('reference', $ref)
+            ->whereHas('guest', fn ($q) => $q->whereRaw('LOWER(last_name) = ?', [$last]))
+            ->first();
+
+        if (! $booking) {
+            return ApiResponse::error('No reservation found matching that reference and surname.', 404);
+        }
+
+        return ApiResponse::success($booking);
+    }
+
+    public function kioskCheckIn(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'reference' => ['required', 'string', 'max:40'],
+            'last_name' => ['required', 'string', 'max:80'],
+            'id_type' => ['nullable', 'in:passport,national_id,drivers_license'],
+            'id_number' => ['nullable', 'string', 'min:4', 'max:60'],
+            'arrival_time' => ['nullable', 'string', 'max:20'],
+        ]);
+
+        $booking = Booking::with(['guest', 'bookingRooms.room', 'primaryFolio'])
+            ->where('reference', strtoupper(trim($validated['reference'])))
+            ->whereHas('guest', fn ($q) => $q->whereRaw('LOWER(last_name) = ?', [strtolower(trim($validated['last_name']))]))
+            ->firstOrFail();
+
+        if (! $booking->digital_check_in_completed_at && ! empty($validated['id_number'])) {
+            $booking = $this->bookingService->completeDigitalCheckIn($booking, [
+                'id_type' => $validated['id_type'] ?? 'passport',
+                'id_number' => $validated['id_number'],
+                'arrival_time' => $validated['arrival_time'] ?? now()->format('H:i'),
+            ]);
+        }
+
+        $booking->refresh();
+        $balance = (float) ($booking->primaryFolio?->balance ?? 0);
+        if ($balance > 0) {
+            return ApiResponse::success([
+                'checked_in' => false,
+                'requires_payment' => true,
+                'booking' => $booking->load(['guest', 'bookingRooms.roomType', 'bookingRooms.room', 'primaryFolio.items', 'primaryFolio.receipts']),
+            ], 'Clear outstanding cashless folio balance at kiosk to dispense your digital suite key.');
+        }
+
+        if ($booking->status === 'confirmed' && $booking->check_in_date->lte(now()->endOfDay())) {
+            $booking = $this->frontDeskService->checkIn($booking, $booking->bookingRooms->first()?->room_id);
+        }
+
+        return ApiResponse::success([
+            'checked_in' => $booking->status === 'checked_in',
+            'requires_payment' => false,
+            'booking' => $booking->fresh(['guest', 'bookingRooms.roomType', 'bookingRooms.room', 'primaryFolio.items', 'primaryFolio.receipts']),
+        ], 'Self-service check-in complete. Your digital key is active.');
     }
 }

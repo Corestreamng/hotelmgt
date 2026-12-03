@@ -10,6 +10,8 @@ import { AboutPage, DiningPage, EventsPage, GalleryPage, OffersPage, SpaPage } f
 import { BookingPage } from '@/features/site/BookingPage';
 import { AuthPage } from '@/features/auth/AuthPage';
 
+const PropertyDashboardPage = lazy(() => import('@/features/dashboard/PropertyDashboardPage').then((m) => ({ default: m.PropertyDashboardPage })));
+const KioskPage = lazy(() => import('@/features/site/KioskPage').then((m) => ({ default: m.KioskPage })));
 const GuestPortalPage = lazy(() => import('@/features/guest/GuestPortalPage').then((m) => ({ default: m.GuestPortalPage })));
 const SecurityPage = lazy(() => import('@/features/auth/SecurityPage').then((m) => ({ default: m.SecurityPage })));
 const FrontDeskPage = lazy(() => import('@/features/staff/FrontDeskPage').then((m) => ({ default: m.FrontDeskPage })));
@@ -86,7 +88,17 @@ export default function App() {
                 <Route path="/gallery" element={<GalleryPage />} />
                 <Route path="/about" element={<AboutPage />} />
                 <Route path="/book" element={<BookingPage />} />
+                <Route path="/kiosk" element={<KioskPage />} />
                 <Route path="/login" element={<AuthPage />} />
+
+                <Route
+                  path="/dashboard"
+                  element={
+                    <ProtectedRoute>
+                      <PropertyDashboardPage />
+                    </ProtectedRoute>
+                  }
+                />
 
                 <Route
                   path="/guest"

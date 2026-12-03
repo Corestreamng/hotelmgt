@@ -2,11 +2,14 @@
 
 namespace App\Domain\Billing\Services;
 
+use App\Domain\Billing\Models\CompetitorRate;
+use App\Domain\Billing\Models\DepartmentBudget;
 use App\Domain\Billing\Models\Folio;
 use App\Domain\Billing\Models\FolioItem;
 use App\Domain\Billing\Models\NightAudit;
 use App\Domain\Billing\Models\Payment;
 use App\Domain\Billing\Models\Refund;
+use App\Domain\Housekeeping\Models\EnergyReading;
 use App\Domain\Housekeeping\Models\EngineeringAsset;
 use App\Domain\Housekeeping\Models\LostAndFoundItem;
 use App\Domain\Reservations\Models\Booking;
@@ -16,6 +19,7 @@ use App\Domain\Reservations\Models\Review;
 use App\Domain\Reservations\Models\Room;
 use App\Domain\Shared\Support\HotelConfig;
 use App\Domain\Staff\Models\AuditLog;
+use App\Domain\Staff\Models\Property;
 use App\Domain\Staff\Models\StaffShift;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
@@ -154,6 +158,44 @@ class ReportExportService
                 'avg_score' => round((float) $s->avg_score, 1),
             ]);
 
+        $competitorRates = CompetitorRate::orderByDesc('observed_date')->limit(12)->get();
+
+        $monthStr = now()->format('Y-m');
+        $monthStart = now()->startOfMonth();
+        $monthEnd = now()->endOfMonth();
+        $actualRoomMonth = (float) FolioItem::where('is_voided', false)->where('source_type', 'room_charge')->whereBetween('posted_at', [$monthStart, $monthEnd])->sum('total_amount');
+        $actualFnbMonth = (float) FolioItem::where('is_voided', false)->whereIn('source_type', ['restaurant', 'bar', 'room_service', 'breakfast', 'minibar'])->whereBetween('posted_at', [$monthStart, $monthEnd])->sum('total_amount');
+        $actualSpaMonth = (float) FolioItem::where('is_voided', false)->whereIn('source_type', ['spa', 'event'])->whereBetween('posted_at', [$monthStart, $monthEnd])->sum('total_amount');
+
+        $budgetsVsActuals = DepartmentBudget::where('period_month', $monthStr)->get()->map(function ($b) use ($actualRoomMonth, $actualFnbMonth, $actualSpaMonth) {
+            $actualRev = match ($b->source_type_group) {
+                'room' => $actualRoomMonth,
+                'fnb' => $actualFnbMonth,
+                default => $actualSpaMonth,
+            };
+            $budgetRev = max(1, (float) $b->budgeted_revenue);
+
+            return [
+                'uuid' => $b->uuid,
+                'department' => $b->department,
+                'source_type_group' => $b->source_type_group,
+                'period_month' => $b->period_month,
+                'budgeted_revenue' => (float) $b->budgeted_revenue,
+                'actual_revenue' => round($actualRev, 2),
+                'budgeted_expense' => (float) $b->budgeted_expense,
+                'attainment_pct' => round(($actualRev / $budgetRev) * 100, 1),
+                'net_gop' => round($actualRev - (float) $b->budgeted_expense, 2),
+            ];
+        })->values();
+
+        $properties = Property::orderByDesc('is_flagship')->orderBy('id')->get();
+        $sustainability = [
+            'latest' => EnergyReading::latest('reading_date')->first(),
+            'solar_5d_kwh' => round((float) EnergyReading::where('reading_date', '>=', now()->subDays(5)->toDateString())->sum('solar_kwh'), 1),
+            'grid_5d_kwh' => round((float) EnergyReading::where('reading_date', '>=', now()->subDays(5)->toDateString())->sum('grid_kwh'), 1),
+            'carbon_5d_kg' => round((float) EnergyReading::where('reading_date', '>=', now()->subDays(5)->toDateString())->sum('carbon_offset_kg'), 1),
+        ];
+
         return [
             'kpis' => [
                 'occupancy_rate' => $occupancyRate,
@@ -192,6 +234,10 @@ class ReportExportService
             'voids_and_refunds' => $voidsAndRefunds,
             'staff_performance' => $staffPerformance,
             'reviews' => $reviews,
+            'competitor_rates' => $competitorRates,
+            'budgets_vs_actuals' => $budgetsVsActuals,
+            'properties' => $properties,
+            'sustainability' => $sustainability,
         ];
     }
 
@@ -335,5 +381,104 @@ class ReportExportService
         $html .= '</body></html>';
 
         return Pdf::loadHTML($html)->output();
+    }
+
+    public function accountingJournalCsv(string $system, string $from, string $to): string
+    {
+        $start = Carbon::parse($from)->startOfDay();
+        $end = Carbon::parse($to)->endOfDay();
+
+        $netExpr = 'COALESCE(SUM(total_amount - tax_amount - service_charge_amount), 0)';
+        $roomSub = (float) FolioItem::where('is_voided', false)->where('source_type', 'room_charge')->whereBetween('posted_at', [$start, $end])->selectRaw("{$netExpr} as agg")->value('agg');
+        $fnbSub = (float) FolioItem::where('is_voided', false)->whereIn('source_type', ['restaurant', 'bar', 'room_service', 'breakfast', 'minibar'])->whereBetween('posted_at', [$start, $end])->selectRaw("{$netExpr} as agg")->value('agg');
+        $spaSub = (float) FolioItem::where('is_voided', false)->whereIn('source_type', ['spa', 'event', 'airport_pickup', 'laundry', 'late_checkout', 'early_checkin'])->whereBetween('posted_at', [$start, $end])->selectRaw("{$netExpr} as agg")->value('agg');
+        $taxTotal = (float) FolioItem::where('is_voided', false)->whereBetween('posted_at', [$start, $end])->sum('tax_amount');
+        $svcTotal = (float) FolioItem::where('is_voided', false)->whereBetween('posted_at', [$start, $end])->sum('service_charge_amount');
+        $cashlessPaid = (float) Payment::where('status', 'paid')->whereBetween('paid_at', [$start, $end])->sum('amount');
+        $cityLedgerBalance = (float) Folio::where('balance', '>', 0)->sum('balance');
+
+        $header = match ($system) {
+            'quickbooks' => "Account,AccountType,Debit,Credit,Class,Memo,TxnDate\n",
+            'sap' => "GL_Account,Description,PostingKey_Debit,PostingKey_Credit,CostCenter,DocText,PostingDate\n",
+            default => "AccountCode,AccountName,Debit,Credit,TrackingCategory,Reference,Date\n",
+        };
+
+        $entries = [
+            ['1100', 'Cashless Gateway & POS Clearing', $cashlessPaid, 0, 'Treasury', "Cashless settlements {$from}..{$to}", $to],
+            ['1200', 'Guest & Corporate City Ledger AR', $cityLedgerBalance, 0, 'Receivables', 'Open folio & city ledger balances', $to],
+            ['4000', 'Rooms Accommodation Revenue', 0, $roomSub, 'Rooms', "Rooms revenue {$from}..{$to}", $to],
+            ['4100', 'Culinary, Bar & Suite Dining Revenue', 0, $fnbSub, 'F&B', "F&B revenue {$from}..{$to}", $to],
+            ['4200', 'Spa, Events & Concierge Revenue', 0, $spaSub, 'Ancillary', "Ancillary revenue {$from}..{$to}", $to],
+            ['2100', 'FIRS Output VAT Payable (7.5%)', 0, $taxTotal, 'Tax', 'Accrued VAT output', $to],
+            ['2200', 'Hospitality Service Charge Payable (10%)', 0, $svcTotal, 'Payroll', 'Service charge pool', $to],
+        ];
+
+        $csv = $header;
+        foreach ($entries as [$code, $name, $dr, $cr, $cat, $ref, $dt]) {
+            $csv .= sprintf("%s,\"%s\",%.2f,%.2f,%s,\"%s\",%s\n", $code, $name, $dr, $cr, $cat, $ref, $dt);
+        }
+
+        return $csv;
+    }
+
+    public function buildCustomReport(string $from, string $to, array $sourceTypes = [], string $format = 'json'): array|string
+    {
+        $start = Carbon::parse($from)->startOfDay();
+        $end = Carbon::parse($to)->endOfDay();
+
+        $query = FolioItem::with(['folio:id,folio_number,booking_id', 'folio.booking:id,reference,guest_id', 'folio.booking.guest:id,first_name,last_name'])
+            ->where('is_voided', false)
+            ->whereBetween('posted_at', [$start, $end])
+            ->when(count($sourceTypes) > 0, fn ($q) => $q->whereIn('source_type', $sourceTypes))
+            ->orderByDesc('posted_at')
+            ->limit(250)
+            ->get();
+
+        $rows = $query->map(fn ($it) => [
+            'posted_at' => $it->posted_at?->toDateString() ?? now()->toDateString(),
+            'folio_number' => $it->folio?->folio_number ?? '',
+            'booking_ref' => $it->folio?->booking?->reference ?? '',
+            'guest' => trim(($it->folio?->booking?->guest?->first_name ?? '').' '.($it->folio?->booking?->guest?->last_name ?? '')),
+            'department' => $it->source_type,
+            'description' => $it->description,
+            'subtotal' => round((float) $it->total_amount - (float) $it->tax_amount - (float) $it->service_charge_amount, 2),
+            'tax' => (float) $it->tax_amount,
+            'total' => (float) $it->total_amount,
+        ])->values();
+
+        if ($format === 'xlsx') {
+            $sheetRows = [['Date', 'Folio', 'Booking Ref', 'Guest', 'Department', 'Description', 'Subtotal (NGN)', 'Tax (NGN)', 'Total (NGN)']];
+            foreach ($rows as $r) {
+                $sheetRows[] = array_values($r);
+            }
+
+            return $this->xlsx->build(['Custom Report' => $sheetRows]);
+        }
+
+        if ($format === 'csv') {
+            $lines = ['Date,Folio,Booking Ref,Guest,Department,Description,Subtotal,Tax,Total'];
+            foreach ($rows as $r) {
+                $lines[] = sprintf(
+                    '%s,%s,%s,"%s",%s,"%s",%.2f,%.2f,%.2f',
+                    $r['posted_at'],
+                    $r['folio_number'],
+                    $r['booking_ref'],
+                    str_replace('"', '""', $r['guest']),
+                    $r['department'],
+                    str_replace('"', '""', $r['description']),
+                    $r['subtotal'],
+                    $r['tax'],
+                    $r['total']
+                );
+            }
+
+            return implode("\n", $lines);
+        }
+
+        return [
+            'count' => $rows->count(),
+            'total_sum' => round($rows->sum('total'), 2),
+            'rows' => $rows,
+        ];
     }
 }

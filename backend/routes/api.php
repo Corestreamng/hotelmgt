@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AdminController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BillingController;
+use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\FrontDeskController;
 use App\Http\Controllers\Api\V1\GuestPortalController;
 use App\Http\Controllers\Api\V1\ManagementController;
@@ -19,6 +20,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::post('/bookings', [PublicHotelController::class, 'createBooking']);
         Route::post('/bookings/{uuid}/pay', [PublicHotelController::class, 'payBooking'])->middleware('throttle:payments');
         Route::post('/bookings/lookup', [PublicHotelController::class, 'lookupBooking']);
+        Route::post('/kiosk/lookup', [PublicHotelController::class, 'kioskLookup']);
+        Route::post('/kiosk/check-in', [PublicHotelController::class, 'kioskCheckIn']);
         Route::post('/services', [PublicHotelController::class, 'bookPublicService']);
         Route::get('/bookings/{uuid}/calendar.ics', [PublicHotelController::class, 'downloadCalendarIcs']);
         Route::get('/bookings/{bookingUuid}/receipts/{receiptUuid}/pdf', [PublicHotelController::class, 'downloadReceiptPdf']);
@@ -46,7 +49,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::delete('/gdpr/account', [AuthController::class, 'deleteAccount']);
         });
 
-        // Notifications centre
+        // Unified role-aware property command dashboard & notifications centre
+        Route::get('/dashboard/summary', [DashboardController::class, 'summary']);
         Route::get('/notifications', [OperationsController::class, 'notifications']);
         Route::post('/notifications/{uuid}/read', [OperationsController::class, 'markNotificationRead']);
 
@@ -86,6 +90,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::get('/guests/{uuid}/id-document', [FrontDeskController::class, 'downloadGuestIdDocument']);
             Route::post('/group-blocks', [FrontDeskController::class, 'createGroupBlock']);
             Route::post('/group-blocks/{uuid}/pickup', [FrontDeskController::class, 'pickupGroupBlock']);
+            Route::post('/waitlist', [FrontDeskController::class, 'createWaitlist']);
+            Route::patch('/waitlist/{uuid}', [FrontDeskController::class, 'updateWaitlist']);
+            Route::post('/bookings/{uuid}/issue-key', [FrontDeskController::class, 'issueDigitalKey']);
         });
 
         // Billing, folios, cashless payments & receipts
@@ -119,6 +126,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::get('/assets', [OperationsController::class, 'assetsIndex']);
             Route::post('/assets', [OperationsController::class, 'createAsset']);
             Route::patch('/assets/{uuid}', [OperationsController::class, 'updateAsset']);
+            Route::get('/sustainability', [OperationsController::class, 'sustainabilityIndex']);
+            Route::post('/sustainability', [OperationsController::class, 'logSustainability']);
 
             Route::get('/concierge-logistics', [OperationsController::class, 'conciergeLogisticsIndex']);
             Route::post('/concierge-logistics', [OperationsController::class, 'createConciergeService']);
@@ -149,9 +158,13 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::get('/dashboard', [ManagementController::class, 'dashboard']);
             Route::post('/night-audits', [ManagementController::class, 'runNightAudit']);
             Route::patch('/reviews/{uuid}', [ManagementController::class, 'moderateReview']);
+            Route::post('/competitor-rates', [ManagementController::class, 'storeCompetitorRate']);
+            Route::post('/budgets', [ManagementController::class, 'storeBudget']);
+            Route::get('/custom-report', [ManagementController::class, 'customReport']);
             Route::get('/exports/csv', [ManagementController::class, 'exportCsv']);
             Route::get('/exports/pdf', [ManagementController::class, 'exportPdf']);
             Route::get('/exports/excel', [ManagementController::class, 'exportExcel']);
+            Route::get('/exports/accounting', [ManagementController::class, 'exportAccounting']);
         });
 
         // Admin console
@@ -171,6 +184,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::put('/integrations', [AdminController::class, 'updateIntegrationKeys']);
             Route::post('/backups', [AdminController::class, 'triggerBackup']);
             Route::post('/channel-manager/sync', [AdminController::class, 'syncChannelManager']);
+            Route::post('/properties', [AdminController::class, 'createProperty']);
         });
     });
 });

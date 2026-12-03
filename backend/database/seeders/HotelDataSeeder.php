@@ -2,6 +2,8 @@
 
 namespace Database\Seeders;
 
+use App\Domain\Billing\Models\CompetitorRate;
+use App\Domain\Billing\Models\DepartmentBudget;
 use App\Domain\Billing\Models\Folio;
 use App\Domain\Billing\Models\NightAudit;
 use App\Domain\Billing\Services\FolioService;
@@ -11,6 +13,7 @@ use App\Domain\Dining\Models\Order;
 use App\Domain\Dining\Models\OrderItem;
 use App\Domain\Dining\Models\Outlet;
 use App\Domain\Dining\Models\ServicesBooking;
+use App\Domain\Housekeeping\Models\EnergyReading;
 use App\Domain\Housekeeping\Models\EngineeringAsset;
 use App\Domain\Housekeeping\Models\HousekeepingTask;
 use App\Domain\Housekeeping\Models\InventoryItem;
@@ -29,8 +32,10 @@ use App\Domain\Reservations\Models\RatePlan;
 use App\Domain\Reservations\Models\Review;
 use App\Domain\Reservations\Models\Room;
 use App\Domain\Reservations\Models\RoomType;
+use App\Domain\Reservations\Models\WaitlistEntry;
 use App\Domain\Shared\Services\AuditService;
 use App\Domain\Shared\Services\NotificationService;
+use App\Domain\Staff\Models\Property;
 use App\Domain\Staff\Models\Setting;
 use App\Domain\Staff\Models\StaffShift;
 use App\Models\User;
@@ -1359,6 +1364,117 @@ class HotelDataSeeder extends Seeder
                 'last_serviced_at' => $lastSvc->toDateString(),
                 'next_service_due_at' => $nextSvc->toDateString(),
                 'reading_metric' => $reading,
+            ]);
+        }
+
+        // 14g. Multi-Property Portfolio & Waitlist / Competitor Rates / Budgets / Sustainability
+        $flagship = Property::create([
+            'code' => 'AUR-IKOYI-01',
+            'name' => 'Maison Aurelia Ikoyi (Flagship)',
+            'city' => 'Ikoyi, Lagos',
+            'country' => 'Nigeria',
+            'currency' => 'NGN',
+            'rooms_count' => 23,
+            'status' => 'active',
+            'is_flagship' => true,
+            'address' => '14 Bourdillon Crescent, Ikoyi, Lagos',
+            'phone' => '+234 800 287 3542',
+        ]);
+        Property::create([
+            'code' => 'AUR-VI-02',
+            'name' => 'Maison Aurelia Victoria Island Suites',
+            'city' => 'Victoria Island, Lagos',
+            'country' => 'Nigeria',
+            'currency' => 'NGN',
+            'rooms_count' => 18,
+            'status' => 'active',
+            'is_flagship' => false,
+            'address' => '22 Walter Carrington Crescent, Victoria Island, Lagos',
+            'phone' => '+234 800 287 3590',
+        ]);
+        Property::create([
+            'code' => 'AUR-ABJ-03',
+            'name' => 'Aurelia Diplomatic Residences Abuja',
+            'city' => 'Maitama, Abuja',
+            'country' => 'Nigeria',
+            'currency' => 'NGN',
+            'rooms_count' => 16,
+            'status' => 'pre_opening',
+            'is_flagship' => false,
+            'address' => '7 Gana Street, Maitama, Abuja',
+            'phone' => '+234 800 287 3600',
+        ]);
+
+        Room::query()->update(['property_id' => $flagship->id]);
+        Booking::query()->update(['property_id' => $flagship->id]);
+
+        WaitlistEntry::create([
+            'room_type_id' => $roomTypesBySlug['aurelia-penthouse-residence']->id,
+            'guest_name' => 'Dr. Ngozi Okonjo-Guest',
+            'guest_email' => 'office@abujacouncil.ng',
+            'guest_phone' => '+234 809 882 1100',
+            'check_in_date' => now()->addDays(2)->toDateString(),
+            'check_out_date' => now()->addDays(5)->toDateString(),
+            'adults' => 2,
+            'notes' => 'Priority Patron waitlist if Suite 501 departs early or cancellation opens.',
+            'status' => 'waiting',
+            'created_by_user_id' => $users['front_desk']->id,
+        ]);
+        WaitlistEntry::create([
+            'room_type_id' => $roomTypesBySlug['bourdillon-corner-suite']->id,
+            'guest_name' => 'Henriette De Vries',
+            'guest_email' => 'h.devries@genevawealth.ch',
+            'guest_phone' => '+41 79 331 9910',
+            'check_in_date' => now()->addDays(11)->toDateString(),
+            'check_out_date' => now()->addDays(14)->toDateString(),
+            'adults' => 2,
+            'notes' => 'Connecting wing preferred; flexible on upgrade to Penthouse.',
+            'status' => 'notified',
+            'created_by_user_id' => $users['front_desk']->id,
+        ]);
+
+        foreach ([
+            ['The Wheatbaker Ikoyi', 'Luxury King Room', 220000, 205000, 'OTA Rate Shopper'],
+            ['The George Lagos', 'Executive Suite', 440000, 415000, 'OTA Rate Shopper'],
+            ['Lagos Continental Ikoyi', 'Presidential Wing', 1150000, 1080000, 'Direct Property Monitor'],
+            ['Ikoyi Courtyard Villa', 'Terrace Lagoon King', 295000, 310000, 'OTA Rate Shopper'],
+        ] as [$compName, $catLabel, $ourRate, $compRate, $src]) {
+            CompetitorRate::create([
+                'competitor_name' => $compName,
+                'room_category_label' => $catLabel,
+                'observed_date' => now()->toDateString(),
+                'our_rate' => $ourRate,
+                'competitor_rate' => $compRate,
+                'source' => $src,
+            ]);
+        }
+
+        $periodMonth = now()->format('Y-m');
+        foreach ([
+            ['Rooms Division', 'room', 28000000, 7400000],
+            ['Culinary & Veranda Dining', 'fnb', 5200000, 2150000],
+            ['Aurelia Botanical Spa & Events', 'spa', 6500000, 1950000],
+        ] as [$dept, $grp, $bRev, $bExp]) {
+            DepartmentBudget::create([
+                'department' => $dept,
+                'source_type_group' => $grp,
+                'period_month' => $periodMonth,
+                'budgeted_revenue' => $bRev,
+                'budgeted_expense' => $bExp,
+            ]);
+        }
+
+        for ($d = 4; $d >= 0; $d--) {
+            EnergyReading::create([
+                'property_id' => $flagship->id,
+                'reading_date' => now()->subDays($d)->toDateString(),
+                'solar_kwh' => 410 + ($d * 14),
+                'grid_kwh' => 285 - ($d * 8),
+                'water_liters' => 14200 + ($d * 350),
+                'recycled_water_liters' => 5400 + ($d * 180),
+                'eco_suites_count' => 14 + ($d % 4),
+                'carbon_offset_kg' => round((410 + ($d * 14)) * 0.42, 2),
+                'notes' => 'Automated BMS HVAC eco-standby active across unoccupied wings.',
             ]);
         }
 

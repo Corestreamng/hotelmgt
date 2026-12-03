@@ -9,9 +9,11 @@ use App\Domain\Housekeeping\Models\HousekeepingTask;
 use App\Domain\Housekeeping\Models\MaintenanceTicket;
 use App\Domain\Reservations\Models\Booking;
 use App\Domain\Shared\Contracts\SmsGatewayInterface;
+use App\Domain\Shared\Contracts\WhatsAppGatewayInterface;
 use App\Domain\Shared\Services\ChannelManagerInterface;
 use App\Domain\Shared\Services\SandboxChannelManagerAdapter;
 use App\Domain\Shared\Services\Sms\LogSmsGateway;
+use App\Domain\Shared\Services\Sms\LogWhatsAppGateway;
 use App\Domain\Shared\Services\Sms\TermiiSmsGateway;
 use App\Policies\BookingPolicy;
 use App\Policies\FolioPolicy;
@@ -39,6 +41,7 @@ class AppServiceProvider extends ServiceProvider
                 default => new LogSmsGateway,
             };
         });
+        $this->app->bind(WhatsAppGatewayInterface::class, LogWhatsAppGateway::class);
     }
 
     public function boot(): void

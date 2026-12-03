@@ -16,6 +16,8 @@ import {
   Shield,
   Sun,
   UtensilsCrossed,
+  Wifi,
+  WifiOff,
   Wrench,
   X,
 } from 'lucide-react';
@@ -45,7 +47,19 @@ export function PortalLayout({
   const { user, logout, hasRole, hasPermission, currency, setCurrency } = useAuth();
   const { theme, setTheme, toggleTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const on = () => setIsOnline(true);
+    const off = () => setIsOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
 
   useEffect(() => {
     if (defaultDark && !localStorage.getItem('aurelia_theme_manual')) {
@@ -61,6 +75,12 @@ export function PortalLayout({
   const isStaffUser = user ? !hasRole('guest') || user.roles.length > 1 : false;
 
   const navEntries: NavEntry[] = [
+    {
+      to: '/dashboard',
+      label: 'Dashboard',
+      icon: LayoutDashboard,
+      visible: true,
+    },
     {
       to: '/guest',
       label: 'Guest Sanctuary',
@@ -247,6 +267,22 @@ export function PortalLayout({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <span
+              title={isOnline ? 'Connected to live PMS API' : 'Offline mode: cached views active'}
+              className={`hidden sm:inline-flex items-center gap-1 rounded-pill border px-2 py-1 text-[10px] font-semibold uppercase tracking-label ${
+                isOnline ? 'border-status-success/40 text-status-success bg-status-success/10' : 'border-status-warning/40 text-status-warning bg-status-warning/10'
+              }`}
+            >
+              {isOnline ? <Wifi className="h-3 w-3" aria-hidden="true" /> : <WifiOff className="h-3 w-3" aria-hidden="true" />}
+              <span>{isOnline ? 'Online' : 'Offline Cache'}</span>
+            </span>
+            <Link
+              to="/dashboard"
+              className="hidden md:inline-flex items-center gap-1.5 rounded-control border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-surface-subtle"
+            >
+              <LayoutDashboard className="h-3.5 w-3.5 text-champagne" strokeWidth={1.6} aria-hidden="true" />
+              <span>Dashboard</span>
+            </Link>
             <label htmlFor="portal-currency" className="visually-hidden">
               Display Currency
             </label>

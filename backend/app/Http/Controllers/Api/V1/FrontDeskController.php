@@ -10,6 +10,7 @@ use App\Domain\Reservations\Models\Guest;
 use App\Domain\Reservations\Models\RatePlan;
 use App\Domain\Reservations\Models\Room;
 use App\Domain\Reservations\Models\RoomType;
+use App\Domain\Reservations\Models\WaitlistEntry;
 use App\Domain\Reservations\Services\AvailabilityService;
 use App\Domain\Reservations\Services\BookingService;
 use App\Domain\Reservations\Services\FrontDeskService;
@@ -24,6 +25,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class FrontDeskController extends Controller
@@ -124,6 +126,11 @@ class FrontDeskController extends Controller
             ->orderBy('check_in_date')
             ->get();
 
+        $waitlist = WaitlistEntry::with(['roomType:id,name,base_rate', 'createdBy:id,name'])
+            ->orderBy('check_in_date')
+            ->limit(40)
+            ->get();
+
         $conciergeServices = ConciergeService::with(['guest:id,first_name,last_name', 'booking:id,reference', 'assignedUser:id,name'])
             ->orderByDesc('scheduled_at')
             ->orderByDesc('created_at')
@@ -167,6 +174,7 @@ class FrontDeskController extends Controller
             'tape_bookings' => $tapeBookings,
             'concierge_threads' => $conciergeThreads,
             'group_blocks' => $groupBlocks,
+            'waitlist' => $waitlist,
             'concierge_services' => $conciergeServices,
             'yield_days' => $yieldDays,
             'yield_matrix' => $yieldMatrix,
@@ -465,5 +473,79 @@ class FrontDeskController extends Controller
             'booking' => $booking->fresh(['guest', 'bookingRooms.roomType', 'primaryFolio']),
             'group_block' => $block->fresh('roomType'),
         ], "Room picked up from block {$block->block_code}.", 201);
+    }
+
+    public function createWaitlist(Request $request): JsonResponse
+    {
+        if (! $request->user()->can('bookings.create')) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'room_type_id' => ['required', 'integer', 'exists:room_types,id'],
+            'guest_name' => ['required', 'string', 'max:140'],
+            'guest_email' => ['required', 'email'],
+            'guest_phone' => ['nullable', 'string', 'max:40'],
+            'check_in_date' => ['required', 'date', 'after_or_equal:today'],
+            'check_out_date' => ['required', 'date', 'after:check_in_date'],
+            'adults' => ['nullable', 'integer', 'min:1', 'max:8'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $entry = WaitlistEntry::create([
+            ...$validated,
+            'adults' => (int) ($validated['adults'] ?? 2),
+            'status' => 'waiting',
+            'created_by_user_id' => $request->user()->id,
+        ]);
+
+        return ApiResponse::success($entry->load('roomType:id,name,base_rate'), 'Guest added to priority waitlist.', 201);
+    }
+
+    public function updateWaitlist(string $uuid, Request $request): JsonResponse
+    {
+        if (! $request->user()->can('bookings.manage')) {
+            abort(403);
+        }
+
+        $entry = WaitlistEntry::where('uuid', $uuid)->firstOrFail();
+        $validated = $request->validate([
+            'status' => ['required', 'in:waiting,notified,converted,cancelled'],
+            'notes' => ['sometimes', 'nullable', 'string', 'max:500'],
+        ]);
+        $entry->update($validated);
+
+        return ApiResponse::success($entry->fresh('roomType:id,name,base_rate'), 'Waitlist status updated.');
+    }
+
+    public function issueDigitalKey(string $uuid, Request $request): JsonResponse
+    {
+        $booking = Booking::where('uuid', $uuid)->firstOrFail();
+        Gate::authorize('update', $booking);
+
+        $validated = $request->validate([
+            'action' => ['required', 'in:issue,rotate,revoke'],
+        ]);
+
+        $before = ['digital_key_code' => $booking->digital_key_code];
+        $newKey = $validated['action'] === 'revoke'
+            ? null
+            : 'AUR-'.strtoupper(Str::random(4));
+
+        $booking->update(['digital_key_code' => $newKey]);
+
+        $this->auditService->record(
+            'door_key',
+            $booking,
+            $before,
+            ['digital_key_code' => $newKey, 'action' => $validated['action']],
+            "Door lock credential {$validated['action']}d via PMS key encoder",
+            $request->user()->id
+        );
+
+        return ApiResponse::success(
+            $booking->fresh(['guest', 'bookingRooms.roomType', 'bookingRooms.room', 'primaryFolio']),
+            $newKey ? "Door key encoded: {$newKey}" : 'Door lock credential revoked.'
+        );
     }
 }

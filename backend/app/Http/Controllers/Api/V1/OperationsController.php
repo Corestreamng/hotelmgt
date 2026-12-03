@@ -8,6 +8,7 @@ use App\Domain\Dining\Models\Outlet;
 use App\Domain\Dining\Models\ServicesBooking;
 use App\Domain\Dining\Services\DiningOrderService;
 use App\Domain\Dining\Services\SpaEventsService;
+use App\Domain\Housekeeping\Models\EnergyReading;
 use App\Domain\Housekeeping\Models\EngineeringAsset;
 use App\Domain\Housekeeping\Models\HousekeepingTask;
 use App\Domain\Housekeeping\Models\InventoryItem;
@@ -778,5 +779,38 @@ class OperationsController extends Controller
         $notification->update(['read_at' => now()]);
 
         return ApiResponse::success($notification);
+    }
+
+    public function sustainabilityIndex(Request $request): JsonResponse
+    {
+        if (! $request->user()->can('maintenance.view') && ! $request->user()->can('reports.view')) {
+            abort(403);
+        }
+
+        return ApiResponse::success(EnergyReading::orderByDesc('reading_date')->limit(14)->get());
+    }
+
+    public function logSustainability(Request $request): JsonResponse
+    {
+        if (! $request->user()->can('maintenance.create') && ! $request->user()->can('maintenance.resolve')) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'reading_date' => ['required', 'date'],
+            'solar_kwh' => ['required', 'numeric', 'min:0'],
+            'grid_kwh' => ['required', 'numeric', 'min:0'],
+            'water_liters' => ['required', 'integer', 'min:0'],
+            'recycled_water_liters' => ['required', 'integer', 'min:0'],
+            'eco_suites_count' => ['required', 'integer', 'min:0', 'max:500'],
+            'notes' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $reading = EnergyReading::create([
+            ...$validated,
+            'carbon_offset_kg' => round((float) $validated['solar_kwh'] * 0.42, 2),
+        ]);
+
+        return ApiResponse::success($reading, 'Sustainability & BMS telemetry logged.', 201);
     }
 }

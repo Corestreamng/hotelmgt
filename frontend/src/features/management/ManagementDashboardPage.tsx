@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Download, FileSpreadsheet, Landmark, MoonStar, TrendingUp } from 'lucide-react';
+import { Building2, CheckCircle2, Download, FileSpreadsheet, Landmark, Leaf, MoonStar, Scale, SlidersHorizontal, TrendingUp } from 'lucide-react';
 import { apiDownload, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatMoney } from '@/lib/i18n';
@@ -72,6 +72,28 @@ interface ManagementDto {
     variance_amount: string;
     status: string;
   }>;
+  competitor_rates?: Array<{
+    uuid: string;
+    competitor_name: string;
+    room_category_label: string;
+    observed_date: string;
+    our_rate: string;
+    competitor_rate: string;
+    source: string;
+  }>;
+  budgets_vs_actuals?: Array<{
+    uuid: string;
+    department: string;
+    source_type_group: string;
+    period_month: string;
+    budgeted_revenue: number;
+    actual_revenue: number;
+    budgeted_expense: number;
+    attainment_pct: number;
+    net_gop: number;
+  }>;
+  properties?: Array<{ uuid: string; code: string; name: string; city: string; rooms_count: number; status: string; is_flagship: boolean }>;
+  sustainability?: { solar_5d_kwh: number; grid_5d_kwh: number; carbon_5d_kg: number };
 }
 
 interface TransferDto {
@@ -98,6 +120,25 @@ export function ManagementDashboardPage() {
   const [manualReasons, setManualReasons] = useState<Record<string, string>>({});
   const [reportType, setReportType] = useState<'all' | 'occupancy' | 'outlets' | 'methods' | 'cashiers' | 'refunds_voids' | 'outstanding'>('all');
   const [reviewReplies, setReviewReplies] = useState<Record<string, string>>({});
+
+  // Competitor rate shopping
+  const [compName, setCompName] = useState('');
+  const [compCat, setCompCat] = useState('Deluxe King');
+  const [compOurRate, setCompOurRate] = useState('220000');
+  const [compTheirRate, setCompTheirRate] = useState('205000');
+
+  // Budget update
+  const [bdgGroup, setBdgGroup] = useState<'room' | 'fnb' | 'spa'>('room');
+  const [bdgDept, setBdgDept] = useState('Rooms Division');
+  const [bdgRev, setBdgRev] = useState('28000000');
+  const [bdgExp, setBdgExp] = useState('7400000');
+
+  // Custom Report Builder
+  const [crFrom, setCrFrom] = useState(new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10));
+  const [crTo, setCrTo] = useState(new Date().toISOString().slice(0, 10));
+  const [crSources, setCrSources] = useState('room_charge,restaurant,spa');
+  const [crPreview, setCrPreview] = useState<{ count: number; total_sum: number; rows: Array<{ posted_at: string; folio_number: string; guest: string; department: string; description: string; total: number }> } | null>(null);
+  const [erpSystem, setErpSystem] = useState<'xero' | 'quickbooks' | 'sap'>('xero');
 
   const { data, isLoading } = useQuery({
     queryKey: ['management-dashboard', auditDate],
@@ -158,6 +199,50 @@ export function ManagementDashboardPage() {
       setBanner('Review moderation status updated.');
       qc.invalidateQueries({ queryKey: ['management-dashboard'] });
     },
+  });
+
+  const logCompetitorMut = useMutation({
+    mutationFn: () =>
+      apiRequest('/management/competitor-rates', {
+        method: 'POST',
+        body: JSON.stringify({
+          competitor_name: compName,
+          room_category_label: compCat,
+          our_rate: Number(compOurRate),
+          competitor_rate: Number(compTheirRate),
+        }),
+      }),
+    onSuccess: () => {
+      setCompName('');
+      setBanner('Competitor rate benchmark logged.');
+      qc.invalidateQueries({ queryKey: ['management-dashboard'] });
+    },
+  });
+
+  const saveBudgetMut = useMutation({
+    mutationFn: () =>
+      apiRequest('/management/budgets', {
+        method: 'POST',
+        body: JSON.stringify({
+          source_type_group: bdgGroup,
+          department: bdgDept,
+          budgeted_revenue: Number(bdgRev),
+          budgeted_expense: Number(bdgExp),
+        }),
+      }),
+    onSuccess: () => {
+      setBanner('Departmental budget updated.');
+      qc.invalidateQueries({ queryKey: ['management-dashboard'] });
+    },
+  });
+
+  const runCustomReportMut = useMutation({
+    mutationFn: () =>
+      apiRequest<{ count: number; total_sum: number; rows: Array<{ posted_at: string; folio_number: string; guest: string; department: string; description: string; total: number }> }>(
+        '/management/custom-report',
+        { query: { from: crFrom, to: crTo, sources: crSources, format: 'json' } }
+      ),
+    onSuccess: (res) => setCrPreview(res),
   });
 
   return (
@@ -499,6 +584,165 @@ export function ManagementDashboardPage() {
                 </div>
               </Card>
             )}
+
+            {/* Revenue Management: Competitor Rate Shopping & Budgets vs Actuals (P&L) */}
+            <div className="grid gap-6 lg:grid-cols-12">
+              <Card className="lg:col-span-6 p-5 space-y-4">
+                <h2 className="flex items-center gap-2 font-serif text-xl font-medium text-ink">
+                  <Scale className="h-4 w-4 text-champagne" aria-hidden="true" />
+                  <span>Competitor Rate Shopping (Ikoyi CompSet)</span>
+                </h2>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    logCompetitorMut.mutate();
+                  }}
+                  className="grid gap-2 sm:grid-cols-4 text-xs"
+                >
+                  <input required value={compName} onChange={(e) => setCompName(e.target.value)} placeholder="Competitor hotel" className="rounded border border-border bg-surface px-2.5 py-1.5" />
+                  <input value={compCat} onChange={(e) => setCompCat(e.target.value)} placeholder="Suite tier" className="rounded border border-border bg-surface px-2.5 py-1.5" />
+                  <input type="number" value={compOurRate} onChange={(e) => setCompOurRate(e.target.value)} placeholder="Our BAR" className="rounded border border-border bg-surface px-2 py-1.5 font-mono" />
+                  <div className="flex gap-1.5">
+                    <input type="number" value={compTheirRate} onChange={(e) => setCompTheirRate(e.target.value)} placeholder="Comp BAR" className="w-24 rounded border border-border bg-surface px-2 py-1.5 font-mono" />
+                    <Button type="submit" size="sm" loading={logCompetitorMut.isPending}>Log</Button>
+                  </div>
+                </form>
+                <div className="divide-y divide-border text-xs">
+                  {(data.competitor_rates ?? []).map((cr) => {
+                    const diff = Number(cr.our_rate) - Number(cr.competitor_rate);
+                    return (
+                      <div key={cr.uuid} className="py-2 flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-ink">{cr.competitor_name}</div>
+                          <div className="text-ink-muted">{cr.room_category_label} &middot; {cr.source}</div>
+                        </div>
+                        <div className="text-right font-mono tabular-nums">
+                          <div>Us {formatMoney(cr.our_rate, currency)} vs {formatMoney(cr.competitor_rate, currency)}</div>
+                          <div className={diff >= 0 ? 'text-champagne' : 'text-status-success'}>
+                            {diff >= 0 ? `+${formatMoney(diff, currency)} index` : `${formatMoney(diff, currency)} advantage`}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Card>
+
+              <Card className="lg:col-span-6 p-5 space-y-4">
+                <h2 className="font-serif text-xl font-medium text-ink">Departmental Budgets vs. Actuals &amp; P&amp;L</h2>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    saveBudgetMut.mutate();
+                  }}
+                  className="grid gap-2 sm:grid-cols-4 text-xs"
+                >
+                  <select value={bdgGroup} onChange={(e) => { const g = e.target.value as 'room' | 'fnb' | 'spa'; setBdgGroup(g); setBdgDept(g === 'room' ? 'Rooms Division' : g === 'fnb' ? 'Culinary & Veranda Dining' : 'Aurelia Botanical Spa & Events'); }} className="rounded border border-border bg-surface px-2 py-1.5">
+                    <option value="room">Rooms Division</option>
+                    <option value="fnb">Culinary / F&amp;B</option>
+                    <option value="spa">Spa &amp; Events</option>
+                  </select>
+                  <input type="number" value={bdgRev} onChange={(e) => setBdgRev(e.target.value)} placeholder="Budget Rev" className="rounded border border-border bg-surface px-2 py-1.5 font-mono" />
+                  <input type="number" value={bdgExp} onChange={(e) => setBdgExp(e.target.value)} placeholder="Budget Exp" className="rounded border border-border bg-surface px-2 py-1.5 font-mono" />
+                  <Button type="submit" size="sm" loading={saveBudgetMut.isPending}>Save Budget</Button>
+                </form>
+                <div className="space-y-3 text-xs">
+                  {(data.budgets_vs_actuals ?? []).map((b) => (
+                    <div key={b.uuid} className="rounded-control border border-border bg-surface p-3 space-y-1.5">
+                      <div className="flex items-center justify-between font-semibold text-ink">
+                        <span>{b.department} ({b.period_month})</span>
+                        <span className="font-mono text-champagne">{b.attainment_pct}% of budget</span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-surface-subtle overflow-hidden">
+                        <div className="h-full bg-champagne" style={{ width: `${Math.min(100, b.attainment_pct)}%` }} />
+                      </div>
+                      <div className="flex justify-between font-mono text-[11px] text-ink-muted">
+                        <span>Actual {formatMoney(b.actual_revenue, currency)} / Target {formatMoney(b.budgeted_revenue, currency)}</span>
+                        <span>Est. GOP {formatMoney(b.net_gop, currency)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            </div>
+
+            {/* Custom Report Builder & Accounting Software Journal Exports */}
+            <Card className="p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="flex items-center gap-2 font-serif text-2xl font-medium text-ink">
+                  <SlidersHorizontal className="h-5 w-5 text-champagne" aria-hidden="true" />
+                  <span>Custom Report Builder &amp; ERP Accounting Export</span>
+                </h2>
+                {hasPermission('reports.export') && (
+                  <div className="flex items-center gap-2 text-xs">
+                    <select aria-label="Accounting ERP system" value={erpSystem} onChange={(e) => setErpSystem(e.target.value as typeof erpSystem)} className="rounded border border-border bg-surface px-2.5 py-1.5">
+                      <option value="xero">Xero Accounting GL CSV</option>
+                      <option value="quickbooks">QuickBooks Journal CSV</option>
+                      <option value="sap">SAP S/4HANA Posting CSV</option>
+                    </select>
+                    <Button size="sm" variant="outline" onClick={() => apiDownload(`/management/exports/accounting?system=${erpSystem}&from=${crFrom}&to=${crTo}`, `aurelia-gl-${erpSystem}.csv`)}>
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Export ERP Journal</span>
+                    </Button>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid gap-2 sm:grid-cols-6 text-xs">
+                <input type="date" value={crFrom} onChange={(e) => setCrFrom(e.target.value)} className="rounded border border-border bg-surface px-2.5 py-1.5" />
+                <input type="date" value={crTo} onChange={(e) => setCrTo(e.target.value)} className="rounded border border-border bg-surface px-2.5 py-1.5" />
+                <input value={crSources} onChange={(e) => setCrSources(e.target.value)} placeholder="Departments (e.g. room_charge,restaurant,spa)" className="sm:col-span-2 rounded border border-border bg-surface px-2.5 py-1.5 font-mono" />
+                <Button size="sm" onClick={() => runCustomReportMut.mutate()} loading={runCustomReportMut.isPending}>Preview Query</Button>
+                {hasPermission('reports.export') && (
+                  <Button size="sm" variant="secondary" onClick={() => apiDownload(`/management/custom-report?from=${crFrom}&to=${crTo}&sources=${encodeURIComponent(crSources)}&format=xlsx`, 'aurelia-custom-report.xlsx')}>
+                    <FileSpreadsheet className="h-3.5 w-3.5" /> Download .xlsx
+                  </Button>
+                )}
+              </div>
+
+              {crPreview && (
+                <div className="space-y-2 text-xs">
+                  <div className="font-mono text-ink-muted">Matched {crPreview.count} ledger lines · Sum: {formatMoney(crPreview.total_sum, currency)}</div>
+                  <div className="max-h-48 overflow-y-auto divide-y divide-border rounded border border-border bg-surface p-2">
+                    {crPreview.rows.slice(0, 15).map((r, i) => (
+                      <div key={`${r.folio_number}-${i}`} className="py-1.5 flex justify-between gap-2">
+                        <span className="truncate">{r.posted_at} · <strong>{r.folio_number}</strong> [{r.department}] {r.description}</span>
+                        <span className="font-mono shrink-0">{formatMoney(r.total, currency)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </Card>
+
+            {/* Multi-Property Consolidated Strip & 5-Day Solar Offset */}
+            <div className="grid gap-6 lg:grid-cols-2">
+              {(data.properties ?? []).length > 0 && (
+                <Card className="p-4 space-y-2 text-xs">
+                  <h2 className="flex items-center gap-2 font-serif text-lg font-medium text-ink">
+                    <Building2 className="h-4 w-4 text-champagne" aria-hidden="true" /> Multi-Property Group Portfolio
+                  </h2>
+                  {data.properties?.map((p) => (
+                    <div key={p.uuid} className="flex justify-between py-1 border-b border-border/50 last:border-0">
+                      <span><strong className="font-mono text-champagne">{p.code}</strong> {p.name} ({p.city})</span>
+                      <Badge tone={p.status === 'active' ? 'success' : 'champagne'}>{p.rooms_count} suites · {p.status}</Badge>
+                    </div>
+                  ))}
+                </Card>
+              )}
+              {data.sustainability && (
+                <Card className="p-4 space-y-2 text-xs">
+                  <h2 className="flex items-center gap-2 font-serif text-lg font-medium text-ink">
+                    <Leaf className="h-4 w-4 text-status-success" aria-hidden="true" /> 5-Day Energy &amp; Sustainability Summary
+                  </h2>
+                  <div className="grid grid-cols-3 gap-2 pt-1 font-mono">
+                    <div className="rounded bg-surface-subtle p-2.5"><div className="text-ink-muted text-[10px]">SOLAR GEN</div><div className="font-bold text-status-success">{data.sustainability.solar_5d_kwh} kWh</div></div>
+                    <div className="rounded bg-surface-subtle p-2.5"><div className="text-ink-muted text-[10px]">GRID DRAW</div><div className="font-bold text-ink">{data.sustainability.grid_5d_kwh} kWh</div></div>
+                    <div className="rounded bg-surface-subtle p-2.5"><div className="text-ink-muted text-[10px]">CO2 OFFSET</div><div className="font-bold text-champagne">{data.sustainability.carbon_5d_kg} kg</div></div>
+                  </div>
+                </Card>
+              )}
+            </div>
           </>
         )}
       </div>

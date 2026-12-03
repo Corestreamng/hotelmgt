@@ -15,6 +15,7 @@ use App\Domain\Shared\Services\AuditService;
 use App\Domain\Shared\Services\ChannelManagerInterface;
 use App\Domain\Shared\Support\HotelConfig;
 use App\Domain\Staff\Models\AuditLog;
+use App\Domain\Staff\Models\Property;
 use App\Domain\Staff\Models\Setting;
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -53,6 +54,7 @@ class AdminController extends Controller
             'masked_integrations' => $this->maskedIntegrations(),
             'audit_logs' => AuditLog::with('user:id,name,email')->orderByDesc('created_at')->limit(60)->get(),
             'backups' => $this->listBackupFiles(),
+            'properties' => Property::orderByDesc('is_flagship')->orderBy('id')->get(),
         ]);
     }
 
@@ -392,6 +394,34 @@ class AdminController extends Controller
         );
 
         return ApiResponse::success($res, 'Channel manager inventory synchronized.');
+    }
+
+    public function createProperty(Request $request): JsonResponse
+    {
+        if (! $request->user()->can('admin.settings')) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'max:32', 'unique:properties,code'],
+            'name' => ['required', 'string', 'max:160'],
+            'city' => ['required', 'string', 'max:80'],
+            'country' => ['nullable', 'string', 'max:80'],
+            'currency' => ['nullable', 'string', 'max:8'],
+            'rooms_count' => ['required', 'integer', 'min:1', 'max:500'],
+            'status' => ['required', 'in:active,pre_opening,seasonal'],
+            'address' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        $prop = Property::create([
+            ...$validated,
+            'code' => strtoupper(trim($validated['code'])),
+            'country' => $validated['country'] ?? 'Nigeria',
+            'currency' => $validated['currency'] ?? 'NGN',
+            'is_flagship' => false,
+        ]);
+
+        return ApiResponse::success($prop, 'Property registered in enterprise portfolio.', 201);
     }
 
     private function listBackupFiles(): array

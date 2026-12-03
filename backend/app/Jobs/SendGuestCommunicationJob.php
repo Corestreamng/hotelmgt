@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Domain\Shared\Contracts\SmsGatewayInterface;
+use App\Domain\Shared\Contracts\WhatsAppGatewayInterface;
 use App\Domain\Shared\Support\HotelConfig;
 use App\Domain\Staff\Models\Notification;
 use App\Mail\HotelCommunicationMail;
@@ -31,7 +32,7 @@ class SendGuestCommunicationJob implements ShouldQueue
         public readonly ?string $pdfFilename = null
     ) {}
 
-    public function handle(SmsGatewayInterface $smsGateway): void
+    public function handle(SmsGatewayInterface $smsGateway, WhatsAppGatewayInterface $whatsapp): void
     {
         $propertyName = HotelConfig::propertyName();
 
@@ -61,6 +62,7 @@ class SendGuestCommunicationJob implements ShouldQueue
 
         if ($this->phone) {
             $smsResult = $smsGateway->send($this->phone, $this->smsText, ['category' => $this->category]);
+            $waResult = $whatsapp->sendTemplate($this->phone, "aurelia_{$this->category}", $this->smsText, ['property' => $propertyName]);
 
             if ($this->userId) {
                 Notification::create([
@@ -70,6 +72,15 @@ class SendGuestCommunicationJob implements ShouldQueue
                     'title' => $this->headline,
                     'body' => $this->smsText,
                     'data' => $smsResult,
+                    'sent_at' => now(),
+                ]);
+                Notification::create([
+                    'user_id' => $this->userId,
+                    'channel' => 'whatsapp',
+                    'category' => $this->category,
+                    'title' => $this->headline,
+                    'body' => $this->smsText,
+                    'data' => $waResult,
                     'sent_at' => now(),
                 ]);
             }

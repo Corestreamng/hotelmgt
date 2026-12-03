@@ -9,6 +9,7 @@ import {
   CreditCard,
   Download,
   FileText,
+  KeyRound,
   LogOut,
   Plus,
   Printer,
@@ -116,6 +117,19 @@ interface YieldRowDto {
   days: Array<{ date: string; booked: number; remaining: number; bar_rate: number }>;
 }
 
+interface WaitlistDto {
+  uuid: string;
+  guest_name: string;
+  guest_email: string;
+  guest_phone: string | null;
+  check_in_date: string;
+  check_out_date: string;
+  adults: number;
+  notes: string | null;
+  status: 'waiting' | 'notified' | 'converted' | 'cancelled';
+  room_type?: { id: number; name: string; base_rate: string } | null;
+}
+
 interface WorkspaceDto {
   today: string;
   arrivals: BookingDto[];
@@ -125,6 +139,7 @@ interface WorkspaceDto {
   tape_bookings?: BookingDto[];
   concierge_threads?: BookingDto[];
   group_blocks?: GroupBlockDto[];
+  waitlist?: WaitlistDto[];
   concierge_services?: ConciergeServiceDto[];
   yield_days?: string[];
   yield_matrix?: YieldRowDto[];
@@ -135,7 +150,7 @@ interface WorkspaceDto {
 export function FrontDeskPage() {
   const { currency, hasPermission } = useAuth();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<'desk' | 'rack' | 'concierge' | 'groups' | 'yield' | 'bell' | 'walkin' | 'guests'>('desk');
+  const [tab, setTab] = useState<'desk' | 'rack' | 'concierge' | 'groups' | 'waitlist' | 'yield' | 'bell' | 'walkin' | 'guests'>('desk');
   const [banner, setBanner] = useState<{ tone: 'success' | 'error'; msg: string } | null>(null);
   const [selectedBooking, setActiveBooking] = useState<BookingDto | null>(null);
   const [checkInRoomId, setCheckInRoomId] = useState<number | ''>('');
@@ -174,6 +189,14 @@ export function FrontDeskPage() {
   const [bellDriver, setBellDriver] = useState('Tunde Bakare');
   const [bellFlight, setBellFlight] = useState('');
   const [bellFee, setBellFee] = useState('145000');
+
+  // Waitlist form
+  const [wlRoomTypeId, setWlRoomTypeId] = useState<number>(1);
+  const [wlName, setWlName] = useState('');
+  const [wlEmail, setWlEmail] = useState('');
+  const [wlCheckIn, setWlCheckIn] = useState(new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
+  const [wlCheckOut, setWlCheckOut] = useState(new Date(Date.now() + 6 * 86400000).toISOString().slice(0, 10));
+  const [wlNotes, setWlNotes] = useState('');
 
   // Walk-in form
   const today = new Date().toISOString().slice(0, 10);
@@ -418,6 +441,45 @@ export function FrontDeskPage() {
     onError: (err) => refresh(err instanceof Error ? err.message : 'Pickup failed.', 'error'),
   });
 
+  const createWaitlistMut = useMutation({
+    mutationFn: () =>
+      apiRequest('/front-desk/waitlist', {
+        method: 'POST',
+        body: JSON.stringify({
+          room_type_id: wlRoomTypeId || data?.room_types[0]?.id,
+          guest_name: wlName,
+          guest_email: wlEmail,
+          check_in_date: wlCheckIn,
+          check_out_date: wlCheckOut,
+          notes: wlNotes || undefined,
+        }),
+      }),
+    onSuccess: () => {
+      setWlName('');
+      setWlEmail('');
+      setWlNotes('');
+      refresh('Guest added to priority waitlist.');
+    },
+  });
+
+  const updateWaitlistMut = useMutation({
+    mutationFn: ({ uuid, status }: { uuid: string; status: string }) =>
+      apiRequest(`/front-desk/waitlist/${uuid}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+    onSuccess: () => refresh('Waitlist entry status updated.'),
+  });
+
+  const doorKeyMut = useMutation({
+    mutationFn: ({ uuid, action }: { uuid: string; action: 'issue' | 'rotate' | 'revoke' }) =>
+      apiRequest<BookingDto>(`/front-desk/bookings/${uuid}/issue-key`, {
+        method: 'POST',
+        body: JSON.stringify({ action }),
+      }),
+    onSuccess: (updated, vars) => {
+      setActiveBooking(updated);
+      refresh(vars.action === 'revoke' ? 'Door lock credential revoked & audited.' : `Door lock key ${updated.digital_key_code} encoded.`);
+    },
+  });
+
   const createLogisticsMut = useMutation({
     mutationFn: () =>
       apiRequest('/operations/concierge-logistics', {
@@ -496,6 +558,7 @@ export function FrontDeskPage() {
               ['rack', 'Room Rack & Tape'],
               ['concierge', 'Concierge Desk'],
               ['groups', 'Group Blocks'],
+              ['waitlist', 'Waitlist'],
               ['yield', '10-Day Yield Matrix'],
               ['bell', 'Bell Desk & Fleet'],
               ['walkin', 'New Walk-In'],
@@ -892,6 +955,48 @@ export function FrontDeskPage() {
               })}
             </div>
           </div>
+        ) : tab === 'waitlist' ? (
+          <div className="space-y-6">
+            <Card className="p-5 space-y-4">
+              <h2 className="font-serif text-2xl font-medium text-ink">Waitlist &amp; Overbooking Queue</h2>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  createWaitlistMut.mutate();
+                }}
+                className="grid gap-2.5 sm:grid-cols-6 text-xs"
+              >
+                <select value={wlRoomTypeId} onChange={(e) => setWlRoomTypeId(Number(e.target.value))} className="sm:col-span-2 rounded border border-border bg-surface px-2.5 py-2">
+                  {data?.room_types.map((rt) => <option key={rt.id} value={rt.id}>{rt.name}</option>)}
+                </select>
+                <input required value={wlName} onChange={(e) => setWlName(e.target.value)} placeholder="Guest name" className="rounded border border-border bg-surface px-2.5 py-2" />
+                <input required type="email" value={wlEmail} onChange={(e) => setWlEmail(e.target.value)} placeholder="Email" className="rounded border border-border bg-surface px-2.5 py-2" />
+                <input type="date" value={wlCheckIn} onChange={(e) => setWlCheckIn(e.target.value)} className="rounded border border-border bg-surface px-2 py-2" />
+                <input type="date" value={wlCheckOut} onChange={(e) => setWlCheckOut(e.target.value)} className="rounded border border-border bg-surface px-2 py-2" />
+                <input value={wlNotes} onChange={(e) => setWlNotes(e.target.value)} placeholder="Priority or upgrade notes" className="sm:col-span-5 rounded border border-border bg-surface px-2.5 py-2" />
+                <Button type="submit" size="sm" loading={createWaitlistMut.isPending}>Add to Waitlist</Button>
+              </form>
+              <div className="divide-y divide-border text-xs">
+                {(data?.waitlist ?? []).map((wl) => (
+                  <div key={wl.uuid} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="font-semibold text-ink">{wl.guest_name} ({wl.guest_email}) &middot; {wl.room_type?.name}</div>
+                      <div className="font-mono text-ink-muted">{wl.check_in_date.slice(0, 10)} → {wl.check_out_date.slice(0, 10)} {wl.notes ? `· ${wl.notes}` : ''}</div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge tone={wl.status === 'converted' ? 'success' : wl.status === 'notified' ? 'champagne' : 'warning'}>{wl.status}</Badge>
+                      {wl.status === 'waiting' && (
+                        <Button size="sm" variant="outline" onClick={() => updateWaitlistMut.mutate({ uuid: wl.uuid, status: 'notified' })}>Notify Opening</Button>
+                      )}
+                      {wl.status !== 'converted' && (
+                        <Button size="sm" onClick={() => updateWaitlistMut.mutate({ uuid: wl.uuid, status: 'converted' })}>Mark Converted</Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </div>
         ) : tab === 'yield' ? (
           <Card className="p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1110,6 +1215,22 @@ export function FrontDeskPage() {
                   <span>Download Verified ID</span>
                 </Button>
               )}
+            </div>
+
+            {/* Door Lock Key Encoder */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border p-3">
+              <div className="flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-champagne" aria-hidden="true" />
+                <span>Door Lock Credential: <strong className="font-mono text-ink">{activeBooking.digital_key_code || 'Not encoded'}</strong></span>
+              </div>
+              <div className="flex gap-1.5">
+                <Button size="sm" variant="outline" onClick={() => doorKeyMut.mutate({ uuid: activeBooking.uuid, action: activeBooking.digital_key_code ? 'rotate' : 'issue' })}>
+                  {activeBooking.digital_key_code ? 'Rotate Key' : 'Encode Key'}
+                </Button>
+                {activeBooking.digital_key_code && (
+                  <Button size="sm" variant="ghost" onClick={() => doorKeyMut.mutate({ uuid: activeBooking.uuid, action: 'revoke' })}>Revoke</Button>
+                )}
+              </div>
             </div>
 
             {/* Check-In action */}

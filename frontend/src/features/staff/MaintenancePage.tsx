@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, Clock, Wrench } from 'lucide-react';
+import { Activity, Clock, Leaf, Wrench } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
 import { PortalLayout } from '@/layouts/PortalLayout';
 import { Badge, Button, Card, EmptyState, Skeleton, StatusBanner } from '@/components/ui/Primitives';
@@ -33,6 +33,17 @@ interface AssetDto {
   reading_metric: string | null;
 }
 
+interface EnergyReadingDto {
+  uuid: string;
+  reading_date: string;
+  solar_kwh: string;
+  grid_kwh: string;
+  water_liters: number;
+  recycled_water_liters: number;
+  eco_suites_count: number;
+  carbon_offset_kg: string;
+}
+
 export function MaintenancePage() {
   const qc = useQueryClient();
   const [banner, setBanner] = useState<string | null>(null);
@@ -41,6 +52,12 @@ export function MaintenancePage() {
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<'low' | 'medium' | 'high' | 'critical'>('high');
   const [blocksRoom, setBlocksRoom] = useState(false);
+
+  // Sustainability meter input
+  const [solarKwh, setSolarKwh] = useState('445');
+  const [gridKwh, setGridKwh] = useState('260');
+  const [recycledWater, setRecycledWater] = useState('5800');
+  const [ecoSuites, setEcoSuites] = useState('16');
 
   // Plant telemetry draft
   const [readings, setReadings] = useState<Record<string, string>>({});
@@ -59,6 +76,32 @@ export function MaintenancePage() {
     queryKey: ['engineering-assets'],
     queryFn: () => apiRequest<AssetDto[]>('/operations/assets'),
     refetchInterval: 30000,
+  });
+
+  const { data: energyReadings = [] } = useQuery({
+    queryKey: ['energy-readings'],
+    queryFn: () => apiRequest<EnergyReadingDto[]>('/operations/sustainability'),
+    refetchInterval: 60000,
+  });
+
+  const logEnergy = useMutation({
+    mutationFn: () =>
+      apiRequest('/operations/sustainability', {
+        method: 'POST',
+        body: JSON.stringify({
+          reading_date: new Date().toISOString().slice(0, 10),
+          solar_kwh: Number(solarKwh),
+          grid_kwh: Number(gridKwh),
+          water_liters: 14500,
+          recycled_water_liters: Number(recycledWater),
+          eco_suites_count: Number(ecoSuites),
+          notes: 'BMS rooftop solar & smart HVAC eco-standby log',
+        }),
+      }),
+    onSuccess: () => {
+      setBanner('Sustainability & energy telemetry recorded.');
+      qc.invalidateQueries({ queryKey: ['energy-readings'] });
+    },
   });
 
   const updateAsset = useMutation({
@@ -276,6 +319,43 @@ export function MaintenancePage() {
                     Log Read
                   </Button>
                 </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        {/* Sustainability, Solar & Smart Suite Energy Telemetry */}
+        <Card className="p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 font-serif text-2xl font-medium text-ink">
+              <Leaf className="h-5 w-5 text-status-success" aria-hidden="true" />
+              <span>Sustainability, Solar &amp; Smart Suite Energy Telemetry</span>
+            </h2>
+            <span className="text-xs text-ink-muted">BMS HVAC eco-standby suites, rooftop solar offset &amp; greywater recovery</span>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              logEnergy.mutate();
+            }}
+            className="grid gap-2 sm:grid-cols-5 rounded-control border border-border bg-surface-subtle p-3 text-xs"
+          >
+            <input type="number" required value={solarKwh} onChange={(e) => setSolarKwh(e.target.value)} placeholder="Solar kWh" className="rounded border border-border bg-surface px-2.5 py-1.5 font-mono" />
+            <input type="number" required value={gridKwh} onChange={(e) => setGridKwh(e.target.value)} placeholder="Grid kWh" className="rounded border border-border bg-surface px-2.5 py-1.5 font-mono" />
+            <input type="number" required value={recycledWater} onChange={(e) => setRecycledWater(e.target.value)} placeholder="Recycled water L" className="rounded border border-border bg-surface px-2.5 py-1.5 font-mono" />
+            <input type="number" required value={ecoSuites} onChange={(e) => setEcoSuites(e.target.value)} placeholder="Eco suites count" className="rounded border border-border bg-surface px-2.5 py-1.5 font-mono" />
+            <Button type="submit" size="sm" loading={logEnergy.isPending}>Log Daily Meter</Button>
+          </form>
+
+          <div className="grid gap-3 md:grid-cols-5 text-xs">
+            {energyReadings.slice(0, 5).map((er) => (
+              <div key={er.uuid} className="rounded-control border border-border bg-surface p-3 space-y-1">
+                <div className="font-mono font-bold text-champagne">{er.reading_date.slice(0, 10)}</div>
+                <div className="text-ink">Solar: <strong className="font-mono text-status-success">{er.solar_kwh} kWh</strong></div>
+                <div className="text-ink-muted">Grid: <span className="font-mono">{er.grid_kwh} kWh</span></div>
+                <div className="text-ink-muted">CO2 Offset: <span className="font-mono">{er.carbon_offset_kg} kg</span></div>
+                <div className="text-[11px] text-ink-secondary">{er.eco_suites_count} eco-standby suites</div>
               </div>
             ))}
           </div>

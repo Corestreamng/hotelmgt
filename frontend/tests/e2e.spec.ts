@@ -23,6 +23,17 @@ test.describe.serial('Maison Aurelia E2E Journeys & Responsive Audit', () => {
 
     await page.goto('/');
     await expect(page.locator('h1')).toContainText('Limestone calm');
+    await expect(page.getByRole('link', { name: 'Dashboard' }).first()).toBeVisible();
+
+    // Verify Lobby Self-Service Kiosk lookup
+    await page.goto('/kiosk');
+    await expect(page.getByRole('heading', { name: /Express Self Check-In/i })).toBeVisible();
+    await page.fill('#kiosk-ref', 'AUR-2026-0104');
+    await page.fill('#kiosk-ln', 'Beaumont');
+    await page.click('button:has-text("Find Stay")');
+    await expect(page.getByRole('heading', { name: /Claire Beaumont/i })).toBeVisible({ timeout: 10_000 });
+
+    await page.goto('/');
 
     // Search via availability bar
     await page.fill('#hero-promo', 'AURELIA15');
@@ -109,13 +120,21 @@ test.describe.serial('Maison Aurelia E2E Journeys & Responsive Audit', () => {
     await page.click('button:has-text("Complete Check-Out")');
     await expect(page.getByText(/Check-out complete/i)).toBeVisible({ timeout: 10_000 });
 
-    // Verify 5-star tabs: Group Blocks, 10-Day Yield Matrix, Bell Desk & Fleet
+    // Verify 5-star tabs: Group Blocks, Waitlist, 10-Day Yield Matrix, Bell Desk & Fleet
     await page.click('button:has-text("Group Blocks")');
     await expect(page.getByText('GRP-ZENITH-EXEC')).toBeVisible({ timeout: 10_000 });
+    await page.click('button:has-text("Waitlist")');
+    await expect(page.getByText(/Waitlist & Overbooking Queue/i)).toBeVisible({ timeout: 10_000 });
     await page.click('button:has-text("10-Day Yield Matrix")');
     await expect(page.getByText(/10-Day Yield, Inventory/i)).toBeVisible({ timeout: 10_000 });
     await page.click('button:has-text("Bell Desk & Fleet")');
     await expect(page.getByText(/CON-2026-0301/)).toBeVisible({ timeout: 10_000 });
+
+    // Verify unified Command Dashboard via topbar/sidebar Dashboard button
+    await page.locator('a[href="/dashboard"]').first().click();
+    await page.waitForURL(/\/dashboard/);
+    await expect(page.getByText(/Unified Maison Aurelia command hub/i)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('AUR-IKOYI-01')).toBeVisible();
   });
 
   test('Journey 4 & 5: Housekeeping turns dirty room and Maintenance + Restaurant queues complete end-to-end', async ({ page }) => {
@@ -129,9 +148,10 @@ test.describe.serial('Maison Aurelia E2E Journeys & Responsive Audit', () => {
       await expect(page.getByText(/Housekeeping board & room readiness updated/i)).toBeVisible({ timeout: 10_000 });
     }
 
-    // Maintenance & Plant Asset Registry
+    // Maintenance & Plant Asset Registry & Sustainability
     await loginAs(page, 'maintenance@maisonaurelia.com', '/staff/maintenance');
     await expect(page.getByText('AST-HVAC-01')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/Sustainability, Solar & Smart Suite Energy/i)).toBeVisible({ timeout: 10_000 });
     await page.fill('input[placeholder*="Location"]', 'Room 203');
     await page.fill('input[placeholder="Fault title"]', 'Terrace lantern dim');
     await page.fill('textarea[placeholder*="Detailed observation"]', 'Needs warm bulb replacement.');
@@ -182,6 +202,7 @@ test.describe.serial('Maison Aurelia E2E Journeys & Responsive Audit', () => {
       { key: 'home', path: '/' },
       { key: 'rooms', path: '/rooms' },
       { key: 'booking', path: '/book' },
+      { key: 'kiosk', path: '/kiosk' },
     ];
 
     for (const vp of viewports) {
@@ -197,6 +218,7 @@ test.describe.serial('Maison Aurelia E2E Journeys & Responsive Audit', () => {
 
     // Authenticated portals
     const portals = [
+      { key: 'dashboard', email: 'manager@maisonaurelia.com', path: '/dashboard' },
       { key: 'guest', email: 'guest@maisonaurelia.com', path: '/guest' },
       { key: 'front-desk', email: 'frontdesk@maisonaurelia.com', path: '/staff/front-desk' },
       { key: 'management', email: 'manager@maisonaurelia.com', path: '/management' },
@@ -204,7 +226,10 @@ test.describe.serial('Maison Aurelia E2E Journeys & Responsive Audit', () => {
     ];
 
     for (const portal of portals) {
-      await loginAs(page, portal.email, portal.path);
+      await loginAs(page, portal.email, portal.path === '/dashboard' ? '/management' : portal.path);
+      if (portal.path === '/dashboard') {
+        await page.goto('/dashboard');
+      }
       await page.waitForLoadState('networkidle');
       for (const vp of viewports) {
         await page.setViewportSize({ width: vp.width, height: vp.height });
