@@ -49,16 +49,18 @@ class BookingService
             }
 
             $nights = $checkIn->diffInDays($checkOut);
-            $roomType = RoomType::findOrFail($data['room_type_id']);
+            // Lock room type row first so concurrent MySQL transactions serialize per category
+            $roomType = RoomType::where('id', $data['room_type_id'])->lockForUpdate()->firstOrFail();
             $ratePlan = $this->availabilityService->resolveRatePlan(
                 $nights,
                 $data['promo_code'] ?? null,
                 $data['rate_plan_code'] ?? null
             );
 
-            if ($nights < $ratePlan->min_nights) {
+            $restrictionError = $this->availabilityService->validateStayRestrictions($roomType, $ratePlan, $checkIn, $checkOut, $nights);
+            if ($restrictionError !== null) {
                 throw ValidationException::withMessages([
-                    'check_out_date' => ["Selected rate plan requires at least {$ratePlan->min_nights} night(s)."],
+                    'check_out_date' => [$restrictionError],
                 ]);
             }
 

@@ -2,6 +2,7 @@
 
 return [
     'default_gateway' => env('PAYMENT_DEFAULT_GATEWAY', 'monnify'),
+    'live_http' => (bool) env('PAYMENT_LIVE_HTTP', false),
     'currency' => env('HOTEL_DEFAULT_CURRENCY', 'NGN'),
     'tax_rate' => (float) env('HOTEL_TAX_RATE', 0.075), // 7.5% VAT
     'service_charge_rate' => (float) env('HOTEL_SERVICE_CHARGE_RATE', 0.10), // 10% service charge

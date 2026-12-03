@@ -25,8 +25,26 @@ class ReceiptService
             $booking = $payment->booking->load('guest');
 
             $year = now()->format('Y');
-            $seq = Receipt::withTrashed()->count() + 1;
-            $receiptNumber = sprintf('REC-%s-%05d', $year, $seq);
+            $seqName = "receipts_{$year}";
+            $row = DB::table('sequences')->where('name', $seqName)->lockForUpdate()->first();
+            if (! $row) {
+                $existingMax = Receipt::withTrashed()->count();
+                DB::table('sequences')->insertOrIgnore([
+                    'name' => $seqName,
+                    'current_value' => $existingMax,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                $row = DB::table('sequences')->where('name', $seqName)->lockForUpdate()->first();
+            }
+
+            $nextSeq = ((int) $row->current_value) + 1;
+            DB::table('sequences')->where('name', $seqName)->update([
+                'current_value' => $nextSeq,
+                'updated_at' => now(),
+            ]);
+
+            $receiptNumber = sprintf('REC-%s-%05d', $year, $nextSeq);
 
             $issuedAt = now();
             $hashPayload = implode('|', [
@@ -69,7 +87,7 @@ class ReceiptService
             );
 
             return $receipt->fresh();
-        });
+        }, 5);
     }
 
     public function renderPdfBytes(Receipt $receipt, bool $isDuplicate = false): string

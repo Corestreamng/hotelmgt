@@ -211,6 +211,24 @@ class FrontDeskController extends Controller
         );
     }
 
+    public function overrideRate(string $uuid, Request $request): JsonResponse
+    {
+        if (! $request->user()->can('admin.rates') && ! $request->user()->can('folios.discount')) {
+            abort(403, 'Manager approval required for rate overrides.');
+        }
+
+        $booking = Booking::where('uuid', $uuid)->firstOrFail();
+        $validated = $request->validate([
+            'nightly_rate' => ['required', 'numeric', 'min:1000'],
+            'reason' => ['required', 'string', 'max:255'],
+        ]);
+
+        return ApiResponse::success(
+            $this->frontDeskService->overrideBookingRate($booking, (float) $validated['nightly_rate'], $validated['reason'], $request->user()),
+            'Booking rate overridden and audited.'
+        );
+    }
+
     public function guests(Request $request): JsonResponse
     {
         if (! $request->user()->can('bookings.view_any')) {

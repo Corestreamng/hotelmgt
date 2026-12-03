@@ -352,6 +352,45 @@ class FrontDeskService
         });
     }
 
+    public function overrideBookingRate(Booking $booking, float $newNightlyRate, string $reason, User $approver): Booking
+    {
+        if (! $approver->can('admin.rates') && ! $approver->can('folios.discount')) {
+            throw ValidationException::withMessages(['approver' => ['Manager approval is required for rate overrides.']]);
+        }
+
+        return DB::transaction(function () use ($booking, $newNightlyRate, $reason, $approver) {
+            $bookingRoom = $booking->bookingRooms()->firstOrFail();
+            $beforeRate = (float) $bookingRoom->nightly_rate;
+            $beforeTotal = (float) $booking->total_room_amount;
+
+            $bookingRoom->update(['nightly_rate' => $newNightlyRate]);
+            $newRoomSubtotal = round($newNightlyRate * $booking->nights, 2);
+            $booking->update(['total_room_amount' => $newRoomSubtotal]);
+
+            if ($booking->primaryFolio) {
+                $delta = round($newRoomSubtotal - $beforeTotal, 2);
+                if (abs($delta) > 0.01) {
+                    if ($delta < 0) {
+                        $this->folioService->applyDiscount($booking->primaryFolio, abs($delta), "Rate override: {$reason}", $approver);
+                    } else {
+                        $this->folioService->addCharge($booking->primaryFolio, 'room_charge', "Rate override adjustment: {$reason}", 1, $delta, $approver, $booking->id);
+                    }
+                }
+            }
+
+            $this->auditService->record(
+                'override',
+                $booking,
+                ['nightly_rate' => $beforeRate, 'total_room_amount' => $beforeTotal],
+                ['nightly_rate' => $newNightlyRate, 'total_room_amount' => $newRoomSubtotal],
+                $reason,
+                $approver->id
+            );
+
+            return $booking->fresh(['bookingRooms.room', 'primaryFolio.items']);
+        });
+    }
+
     public function markNoShow(Booking $booking, ?User $actor = null): Booking
     {
         return DB::transaction(function () use ($booking, $actor) {

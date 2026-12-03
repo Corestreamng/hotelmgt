@@ -9,7 +9,7 @@ class OrderPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->can('dining.view');
+        return $user->can('dining.manage_kitchen');
     }
 
     public function create(User $user): bool

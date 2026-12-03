@@ -32,7 +32,7 @@ class AdminController extends Controller
     public function overview(Request $request): JsonResponse
     {
         $user = $request->user();
-        if (! $user->can('admin.users') && ! $user->can('admin.rates') && ! $user->can('admin.audit_logs')) {
+        if (! $user->can('admin.users') && ! $user->can('admin.rates') && ! $user->can('admin.settings')) {
             abort(403);
         }
 

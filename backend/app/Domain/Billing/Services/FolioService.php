@@ -66,6 +66,7 @@ class FolioService
         }
 
         return DB::transaction(function () use ($folio, $amount, $reason, $approver) {
+            $before = ['discount_total' => $folio->discount_total, 'balance' => $folio->balance];
             $item = FolioItem::create([
                 'folio_id' => $folio->id,
                 'source_type' => 'discount',
@@ -80,8 +81,15 @@ class FolioService
                 'posted_at' => now(),
             ]);
 
-            $this->recalculateTotals($folio);
-            $this->auditService->record('discount', $item, null, ['folio_id' => $folio->id, 'amount' => -abs($amount)], $reason, $approver->id);
+            $updatedFolio = $this->recalculateTotals($folio);
+            $this->auditService->record(
+                'discount',
+                $item,
+                $before,
+                ['folio_id' => $folio->id, 'amount' => -abs($amount), 'discount_total' => $updatedFolio->discount_total, 'balance' => $updatedFolio->balance],
+                $reason,
+                $approver->id
+            );
 
             return $item;
         });

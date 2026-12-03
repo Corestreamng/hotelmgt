@@ -43,6 +43,8 @@ class PaymentService
         }
 
         return DB::transaction(function () use ($folio, $payload, $actor, $method, $idempotencyKey) {
+            // Acquire exclusive lock on parent folio first to prevent MySQL InnoDB FK S->X deadlocks under concurrency.
+            $folio = Folio::where('id', $folio->id)->lockForUpdate()->firstOrFail();
             $amount = round((float) ($payload['amount'] ?? $folio->balance), 2);
             if ($amount <= 0) {
                 throw ValidationException::withMessages(['amount' => ['Payment amount must be greater than zero.']]);
@@ -114,12 +116,14 @@ class PaymentService
                 'gateway_data' => $gatewayData,
                 'idempotent_replay' => false,
             ];
-        });
+        }, 5);
     }
 
     public function markAsPaid(Payment $payment, ?User $verifier = null, ?string $notes = null, ?string $managerReason = null): Payment
     {
         return DB::transaction(function () use ($payment, $verifier, $notes, $managerReason) {
+            Folio::where('id', $payment->folio_id)->lockForUpdate()->first();
+            $payment = Payment::where('id', $payment->id)->lockForUpdate()->firstOrFail();
             if ($payment->status === 'paid') {
                 return $payment->load('receipt');
             }
@@ -169,7 +173,7 @@ class PaymentService
             }
 
             return $payment->fresh(['receipt', 'folio']);
-        });
+        }, 5);
     }
 
     public function verifyBankTransfer(Payment $payment, User $verifier, bool $useGatewayCheck, ?string $managerReason = null): Payment
@@ -206,6 +210,7 @@ class PaymentService
         }
 
         return DB::transaction(function () use ($payment, $amount, $reason, $approver) {
+            $before = ['payment_status' => $payment->status, 'folio_total_payments' => $payment->folio->total_payments];
             $gatewayRef = 'REF-'.strtoupper(Str::random(10));
             if (in_array($payment->gateway, ['monnify', 'paystack', 'flutterwave'], true)) {
                 $res = $this->gatewayManager->driver($payment->gateway)->refundTransaction($payment, $amount, $reason);
@@ -229,12 +234,12 @@ class PaymentService
                 $payment->update(['status' => 'refunded']);
             }
 
-            $this->folioService->recalculateTotals($payment->folio);
+            $updatedFolio = $this->folioService->recalculateTotals($payment->folio);
             $this->auditService->record(
                 'refund',
                 $refund,
-                null,
-                ['payment_id' => $payment->id, 'amount' => $amount, 'gateway_refund_reference' => $gatewayRef],
+                $before,
+                ['payment_status' => $payment->fresh()->status, 'folio_total_payments' => $updatedFolio->total_payments, 'amount' => $amount, 'gateway_refund_reference' => $gatewayRef],
                 $reason,
                 $approver->id
             );

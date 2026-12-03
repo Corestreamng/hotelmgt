@@ -34,6 +34,10 @@ class AvailabilityService
         $ratePlan = $this->resolveRatePlan($nights, $promoCode, $ratePlanCode);
 
         return $roomTypes->map(function (RoomType $roomType) use ($start, $end, $nights, $ratePlan) {
+            if ($this->isClosedOrMinStayViolated($roomType, $ratePlan, $start, $end, $nights)) {
+                return null;
+            }
+
             $availableRooms = $this->getAvailablePhysicalRooms($roomType->id, $start, $end);
             $bookedCount = $this->countBookedRoomsForType($roomType->id, $start, $end);
             $totalSellable = Room::query()
@@ -58,7 +62,52 @@ class AvailabilityService
                 'total_amount' => $pricing['total_amount'],
                 'currency' => $roomType->currency,
             ];
-        })->filter(fn (array $item) => $item['available_count'] > 0)->values();
+        })->filter(fn (?array $item) => $item !== null && $item['available_count'] > 0)->values();
+    }
+
+    public function validateStayRestrictions(RoomType $roomType, RatePlan $ratePlan, Carbon $start, Carbon $end, int $nights): ?string
+    {
+        if ($nights < $ratePlan->min_nights) {
+            return "Selected rate plan requires at least {$ratePlan->min_nights} night(s).";
+        }
+        if ($ratePlan->max_nights !== null && $nights > $ratePlan->max_nights) {
+            return "Selected rate plan allows at most {$ratePlan->max_nights} night(s).";
+        }
+        if ($ratePlan->weekend_only && ! in_array($start->dayOfWeekIso, [5, 6], true)) {
+            return 'Selected weekend rate plan requires a Friday or Saturday arrival.';
+        }
+
+        $rates = Rate::query()
+            ->where('room_type_id', $roomType->id)
+            ->where('rate_plan_id', $ratePlan->id)
+            ->get();
+
+        foreach ($rates as $rate) {
+            if ($rate->closed_to_arrival && $this->dateMatchesRateWindow($start, $rate)) {
+                return "Check-in is closed on {$start->toDateString()} for this rate plan.";
+            }
+            if ($rate->closed_to_departure && $this->dateMatchesRateWindow($end, $rate)) {
+                return "Check-out is closed on {$end->toDateString()} for this rate plan.";
+            }
+            if ($rate->min_stay > 1 && $this->dateMatchesRateWindow($start, $rate) && $nights < $rate->min_stay) {
+                return "Minimum stay of {$rate->min_stay} night(s) applies for {$start->toDateString()}.";
+            }
+        }
+
+        return null;
+    }
+
+    private function isClosedOrMinStayViolated(RoomType $roomType, RatePlan $ratePlan, Carbon $start, Carbon $end, int $nights): bool
+    {
+        return $this->validateStayRestrictions($roomType, $ratePlan, $start, $end, $nights) !== null;
+    }
+
+    private function dateMatchesRateWindow(Carbon $date, Rate $rate): bool
+    {
+        $afterStart = ! $rate->start_date || $date->gte($rate->start_date);
+        $beforeEnd = ! $rate->end_date || $date->lte($rate->end_date);
+
+        return $afterStart && $beforeEnd;
     }
 
     public function getAvailablePhysicalRooms(int $roomTypeId, Carbon $start, Carbon $end, bool $lockForUpdate = false): Collection

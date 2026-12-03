@@ -4,6 +4,7 @@ namespace App\Domain\Billing\Gateways;
 
 use App\Domain\Billing\Contracts\PaymentGateway;
 use App\Domain\Billing\Models\Payment;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 class PaystackGateway implements PaymentGateway
@@ -15,6 +16,27 @@ class PaystackGateway implements PaymentGateway
 
     public function initializePayment(Payment $payment, array $customer, array $meta = []): array
     {
+        if (config('hotel.live_http')) {
+            $baseUrl = rtrim((string) config('hotel.gateways.paystack.base_url'), '/');
+            $res = Http::withToken((string) config('hotel.gateways.paystack.secret_key'))
+                ->post("{$baseUrl}/transaction/initialize", [
+                    'email' => $customer['email'],
+                    'amount' => (int) round((float) $payment->amount * 100),
+                    'reference' => $payment->payment_reference,
+                    'currency' => $payment->currency,
+                ])
+                ->throw()
+                ->json();
+
+            return [
+                'gateway' => 'paystack',
+                'gateway_transaction_id' => $res['data']['access_code'] ?? ('PSK-'.strtoupper(Str::random(10))),
+                'checkout_url' => $res['data']['authorization_url'] ?? '',
+                'payment_reference' => $payment->payment_reference,
+                'status' => 'initialized',
+            ];
+        }
+
         $txRef = 'PSK-'.strtoupper(Str::random(12));
 
         return [
@@ -43,6 +65,21 @@ class PaystackGateway implements PaymentGateway
 
     public function verifyTransaction(string $reference): array
     {
+        if (config('hotel.live_http')) {
+            $baseUrl = rtrim((string) config('hotel.gateways.paystack.base_url'), '/');
+            $res = Http::withToken((string) config('hotel.gateways.paystack.secret_key'))
+                ->get("{$baseUrl}/transaction/verify/{$reference}")
+                ->throw()
+                ->json();
+
+            return [
+                'verified' => ($res['data']['status'] ?? '') === 'success',
+                'gateway' => 'paystack',
+                'reference' => $reference,
+                'settled_at' => now()->toIso8601String(),
+            ];
+        }
+
         return [
             'verified' => true,
             'gateway' => 'paystack',

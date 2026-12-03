@@ -11,11 +11,13 @@ use App\Domain\Billing\Services\FolioService;
 use App\Domain\Billing\Services\PaymentService;
 use App\Domain\Billing\Services\ReceiptService;
 use App\Domain\Shared\Http\ApiResponse;
+use App\Domain\Shared\Services\AuditService;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PaymentInitiateRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class BillingController extends Controller
@@ -24,7 +26,8 @@ class BillingController extends Controller
         private readonly FolioService $folioService,
         private readonly PaymentService $paymentService,
         private readonly ReceiptService $receiptService,
-        private readonly PaymentGatewayManager $gatewayManager
+        private readonly PaymentGatewayManager $gatewayManager,
+        private readonly AuditService $auditService
     ) {}
 
     public function showFolio(string $uuid): JsonResponse
@@ -155,6 +158,10 @@ class BillingController extends Controller
 
     public function refundPayment(string $uuid, Request $request): JsonResponse
     {
+        if (! $request->user()->can('payments.refund')) {
+            abort(403, 'Manager approval is required to issue refunds.');
+        }
+
         $payment = Payment::where('uuid', $uuid)->firstOrFail();
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:1'],
@@ -198,18 +205,65 @@ class BillingController extends Controller
             ?? $request->header('x-paystack-signature')
             ?? $request->header('verif-hash');
 
+        $ref = $request->input('eventData.paymentReference')
+            ?? $request->input('data.tx_ref')
+            ?? $request->input('data.reference')
+            ?? $request->input('payment_reference');
+
         if (! $gateway->verifyWebhookSignature($rawBody, $signature)) {
+            $this->auditService->record(
+                'webhook_rejected',
+                'Webhook',
+                null,
+                ['driver' => $driver, 'payment_reference' => $ref],
+                'Invalid webhook signature rejected'
+            );
+
             return ApiResponse::error('Invalid webhook signature.', 401);
         }
 
-        $ref = $request->input('payment_reference') ?? $request->input('data.reference');
+        $signatureHash = hash('sha256', $driver.'|'.$signature.'|'.$rawBody);
+        $alreadyProcessed = DB::table('webhook_events')->where('signature_hash', $signatureHash)->exists();
+
+        if ($alreadyProcessed) {
+            $this->auditService->record(
+                'webhook_replay_rejected',
+                'Webhook',
+                null,
+                ['driver' => $driver, 'payment_reference' => $ref, 'signature_hash' => $signatureHash],
+                'Replayed webhook rejected'
+            );
+
+            return ApiResponse::error('Webhook payload already processed (replay rejected).', 409);
+        }
+
         if ($ref) {
             $payment = Payment::where('payment_reference', $ref)->first();
             if ($payment) {
+                if ($payment->status === 'paid') {
+                    $this->auditService->record(
+                        'webhook_replay_rejected',
+                        $payment,
+                        ['status' => 'paid'],
+                        ['driver' => $driver, 'payment_reference' => $ref],
+                        'Webhook replay on already-settled payment rejected'
+                    );
+
+                    return ApiResponse::error('Payment already settled (replay rejected).', 409);
+                }
+
                 $this->paymentService->markAsPaid($payment, null, "Verified via {$driver} webhook");
             }
         }
 
-        return ApiResponse::success(['received' => true]);
+        DB::table('webhook_events')->insert([
+            'driver' => $driver,
+            'signature_hash' => $signatureHash,
+            'payment_reference' => $ref,
+            'status' => 'processed',
+            'processed_at' => now(),
+        ]);
+
+        return ApiResponse::success(['received' => true, 'reference' => $ref]);
     }
 }

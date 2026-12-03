@@ -76,6 +76,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::post('/bookings/{uuid}/check-out', [FrontDeskController::class, 'checkOut']);
             Route::post('/bookings/{uuid}/cancel', [FrontDeskController::class, 'cancel']);
             Route::post('/bookings/{uuid}/no-show', [FrontDeskController::class, 'noShow']);
+            Route::post('/bookings/{uuid}/rate-override', [FrontDeskController::class, 'overrideRate']);
             Route::post('/bookings/{uuid}/concierge', [FrontDeskController::class, 'replyConcierge']);
             Route::get('/guests', [FrontDeskController::class, 'guests']);
             Route::patch('/guests/{uuid}', [FrontDeskController::class, 'updateGuest']);
