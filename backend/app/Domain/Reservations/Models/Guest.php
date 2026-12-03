@@ -26,6 +26,7 @@ class Guest extends Model
         'id_type',
         'id_number_encrypted',
         'id_document_path',
+        'id_document_uploaded_at',
         'date_of_birth',
         'address',
         'vip_tier',
@@ -42,14 +43,24 @@ class Guest extends Model
         'id_document_path',
     ];
 
+    protected $appends = [
+        'id_document_uploaded',
+    ];
+
     protected function casts(): array
     {
         return [
             'id_number_encrypted' => 'encrypted',
+            'id_document_uploaded_at' => 'datetime',
             'date_of_birth' => 'date',
             'is_vip' => 'boolean',
             'preferences' => 'array',
         ];
+    }
+
+    public function getIdDocumentUploadedAttribute(): bool
+    {
+        return ! empty($this->id_document_path);
     }
 
     public function getFullNameAttribute(): string

@@ -19,6 +19,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::post('/bookings', [PublicHotelController::class, 'createBooking']);
         Route::post('/bookings/{uuid}/pay', [PublicHotelController::class, 'payBooking'])->middleware('throttle:payments');
         Route::post('/bookings/lookup', [PublicHotelController::class, 'lookupBooking']);
+        Route::post('/services', [PublicHotelController::class, 'bookPublicService']);
         Route::get('/bookings/{uuid}/calendar.ics', [PublicHotelController::class, 'downloadCalendarIcs']);
         Route::get('/bookings/{bookingUuid}/receipts/{receiptUuid}/pdf', [PublicHotelController::class, 'downloadReceiptPdf']);
     });
@@ -60,6 +61,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::post('/stays/{uuid}/housekeeping', [GuestPortalController::class, 'requestHousekeeping']);
             Route::post('/stays/{uuid}/maintenance', [GuestPortalController::class, 'reportMaintenance']);
             Route::post('/stays/{uuid}/concierge', [GuestPortalController::class, 'sendConciergeMessage']);
+            Route::post('/stays/{uuid}/concierge/read', [GuestPortalController::class, 'markConciergeRead']);
             Route::post('/stays/{uuid}/review', [GuestPortalController::class, 'submitReview']);
         });
 
@@ -78,6 +80,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::post('/bookings/{uuid}/no-show', [FrontDeskController::class, 'noShow']);
             Route::post('/bookings/{uuid}/rate-override', [FrontDeskController::class, 'overrideRate']);
             Route::post('/bookings/{uuid}/concierge', [FrontDeskController::class, 'replyConcierge']);
+            Route::post('/bookings/{uuid}/concierge/read', [FrontDeskController::class, 'markConciergeRead']);
             Route::get('/guests', [FrontDeskController::class, 'guests']);
             Route::patch('/guests/{uuid}', [FrontDeskController::class, 'updateGuest']);
         });
@@ -118,27 +121,39 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::post('/inventory/{uuid}/adjust', [OperationsController::class, 'adjustInventory']);
             Route::post('/purchase-orders', [OperationsController::class, 'createPurchaseOrder']);
             Route::post('/purchase-orders/{uuid}/receive', [OperationsController::class, 'receivePurchaseOrder']);
+            Route::post('/suppliers', [OperationsController::class, 'createSupplier']);
+            Route::patch('/suppliers/{uuid}', [OperationsController::class, 'updateSupplier']);
 
             Route::get('/shifts', [OperationsController::class, 'shifts']);
+            Route::post('/shifts', [OperationsController::class, 'createShift']);
+            Route::patch('/shifts/{uuid}', [OperationsController::class, 'updateShift']);
         });
 
         // Management & finance
         Route::prefix('management')->group(function () {
             Route::get('/dashboard', [ManagementController::class, 'dashboard']);
             Route::post('/night-audits', [ManagementController::class, 'runNightAudit']);
+            Route::patch('/reviews/{uuid}', [ManagementController::class, 'moderateReview']);
             Route::get('/exports/csv', [ManagementController::class, 'exportCsv']);
             Route::get('/exports/pdf', [ManagementController::class, 'exportPdf']);
+            Route::get('/exports/excel', [ManagementController::class, 'exportExcel']);
         });
 
         // Admin console
         Route::prefix('admin')->group(function () {
             Route::get('/overview', [AdminController::class, 'overview']);
+            Route::get('/audit-logs', [AdminController::class, 'auditLogs']);
             Route::post('/users', [AdminController::class, 'createUser']);
             Route::patch('/users/{uuid}/role', [AdminController::class, 'updateUserRole']);
+            Route::patch('/roles/{id}/permissions', [AdminController::class, 'updateRolePermissions']);
+            Route::post('/rate-plans', [AdminController::class, 'createRatePlan']);
             Route::patch('/rate-plans/{uuid}', [AdminController::class, 'updateRatePlan']);
+            Route::post('/rates', [AdminController::class, 'createSeasonalRate']);
             Route::patch('/room-types/{uuid}/rate', [AdminController::class, 'updateRoomTypeRate']);
+            Route::post('/menu-items', [AdminController::class, 'createMenuItem']);
             Route::patch('/menu-items/{uuid}', [AdminController::class, 'updateMenuItem']);
             Route::put('/settings', [AdminController::class, 'updateSetting']);
+            Route::put('/integrations', [AdminController::class, 'updateIntegrationKeys']);
             Route::post('/backups', [AdminController::class, 'triggerBackup']);
             Route::post('/channel-manager/sync', [AdminController::class, 'syncChannelManager']);
         });

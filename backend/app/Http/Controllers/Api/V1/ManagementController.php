@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api\V1;
 use App\Domain\Billing\Models\NightAudit;
 use App\Domain\Billing\Services\NightAuditService;
 use App\Domain\Billing\Services\ReportExportService;
+use App\Domain\Reservations\Models\Review;
 use App\Domain\Shared\Http\ApiResponse;
+use App\Domain\Shared\Services\AuditService;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,7 +17,8 @@ class ManagementController extends Controller
 {
     public function __construct(
         private readonly ReportExportService $reports,
-        private readonly NightAuditService $nightAuditService
+        private readonly NightAuditService $nightAuditService,
+        private readonly AuditService $auditService
     ) {}
 
     public function dashboard(Request $request): JsonResponse
@@ -79,11 +82,54 @@ class ManagementController extends Controller
         }
         $from = $request->input('from', now()->subDays(30)->toDateString());
         $to = $request->input('to', now()->toDateString());
-        $pdf = $this->reports->exportPdf($this->reports->managementDashboardMetrics($from, $to), $from, $to);
+        $reportType = $request->input('report_type', 'all');
+        $pdf = $this->reports->exportPdf($this->reports->managementDashboardMetrics($from, $to), $from, $to, $reportType);
 
         return response($pdf, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => "attachment; filename=\"aurelia-executive-report-{$from}-{$to}.pdf\"",
+            'Content-Disposition' => "attachment; filename=\"aurelia-{$reportType}-report-{$from}-{$to}.pdf\"",
         ]);
+    }
+
+    public function exportExcel(Request $request): Response
+    {
+        if (! $request->user()->can('reports.export')) {
+            abort(403);
+        }
+        $from = $request->input('from', now()->subDays(30)->toDateString());
+        $to = $request->input('to', now()->toDateString());
+        $reportType = $request->input('report_type', 'all');
+        $xlsx = $this->reports->exportExcel($this->reports->managementDashboardMetrics($from, $to), $from, $to, $reportType);
+
+        return response($xlsx, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => "attachment; filename=\"aurelia-{$reportType}-report-{$from}-{$to}.xlsx\"",
+        ]);
+    }
+
+    public function moderateReview(string $uuid, Request $request): JsonResponse
+    {
+        if (! $request->user()->can('reports.view') && ! $request->user()->can('bookings.manage')) {
+            abort(403);
+        }
+
+        $review = Review::where('uuid', $uuid)->firstOrFail();
+        $before = $review->only(['is_published', 'staff_response']);
+        $validated = $request->validate([
+            'is_published' => ['sometimes', 'boolean'],
+            'staff_response' => ['sometimes', 'nullable', 'string', 'max:1500'],
+        ]);
+
+        $review->update($validated);
+        $this->auditService->record(
+            'update',
+            $review,
+            $before,
+            $review->only(['is_published', 'staff_response']),
+            'Guest review moderated',
+            $request->user()->id
+        );
+
+        return ApiResponse::success($review->fresh(['guest:id,first_name,last_name', 'booking:id,reference']), 'Review moderation saved.');
     }
 }

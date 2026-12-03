@@ -11,14 +11,17 @@ use App\Domain\Housekeeping\Models\HousekeepingTask;
 use App\Domain\Housekeeping\Models\InventoryItem;
 use App\Domain\Housekeeping\Models\MaintenanceTicket;
 use App\Domain\Housekeeping\Models\PurchaseOrder;
+use App\Domain\Housekeeping\Models\Supplier;
 use App\Domain\Housekeeping\Services\HousekeepingService;
 use App\Domain\Housekeeping\Services\InventoryService;
 use App\Domain\Housekeeping\Services\MaintenanceService;
+use App\Domain\Reservations\Models\Booking;
 use App\Domain\Reservations\Models\Room;
 use App\Domain\Shared\Http\ApiResponse;
 use App\Domain\Staff\Models\Notification;
 use App\Domain\Staff\Models\StaffShift;
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -181,10 +184,22 @@ class OperationsController extends Controller
             ];
         });
 
+        $inHouseStays = Booking::with(['guest:id,first_name,last_name', 'bookingRooms.room:id,number'])
+            ->where('status', 'checked_in')
+            ->get()
+            ->map(fn ($b) => [
+                'booking_id' => $b->id,
+                'reference' => $b->reference,
+                'guest_name' => $b->guest?->full_name,
+                'room_id' => $b->bookingRooms->first()?->room_id,
+                'room_number' => $b->bookingRooms->first()?->room?->number,
+            ]);
+
         return ApiResponse::success([
             'orders' => $orders,
             'outlets' => $outlets,
             'tables' => $tables,
+            'in_house_stays' => $inHouseStays,
         ]);
     }
 
@@ -232,7 +247,8 @@ class OperationsController extends Controller
             abort(403);
         }
         $items = ServicesBooking::with(['guest:id,first_name,last_name', 'booking:id,reference', 'outlet:id,name'])
-            ->orderByDesc('scheduled_date')
+            ->orderBy('scheduled_date')
+            ->orderBy('start_time')
             ->get();
 
         return ApiResponse::success($items);
@@ -268,10 +284,52 @@ class OperationsController extends Controller
             abort(403);
         }
 
+        $items = InventoryItem::orderBy('category')->orderBy('name')->get();
+
         return ApiResponse::success([
-            'items' => InventoryItem::orderBy('category')->orderBy('name')->get(),
+            'items' => $items,
+            'reorder_alerts_count' => $items->filter(fn ($i) => (float) $i->current_stock <= (float) $i->reorder_level)->count(),
             'purchase_orders' => PurchaseOrder::with('requestedBy:id,name')->orderByDesc('created_at')->get(),
+            'suppliers' => Supplier::orderBy('name')->get(),
         ]);
+    }
+
+    public function createSupplier(Request $request): JsonResponse
+    {
+        if (! $request->user()->can('inventory.manage')) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:140'],
+            'category' => ['required', 'in:housekeeping,f_and_b,spa,maintenance,linen,general'],
+            'contact_name' => ['nullable', 'string', 'max:120'],
+            'email' => ['nullable', 'email'],
+            'phone' => ['nullable', 'string', 'max:40'],
+            'payment_terms' => ['nullable', 'string', 'max:80'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        return ApiResponse::success(Supplier::create($validated), 'Supplier record added.', 201);
+    }
+
+    public function updateSupplier(string $uuid, Request $request): JsonResponse
+    {
+        if (! $request->user()->can('inventory.manage')) {
+            abort(403);
+        }
+        $supplier = Supplier::where('uuid', $uuid)->firstOrFail();
+        $validated = $request->validate([
+            'contact_name' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'email' => ['sometimes', 'nullable', 'email'],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'payment_terms' => ['sometimes', 'string', 'max:80'],
+            'is_active' => ['sometimes', 'boolean'],
+            'notes' => ['sometimes', 'nullable', 'string', 'max:500'],
+        ]);
+        $supplier->update($validated);
+
+        return ApiResponse::success($supplier->fresh(), 'Supplier updated.');
     }
 
     public function adjustInventory(string $uuid, Request $request): JsonResponse
@@ -324,9 +382,85 @@ class OperationsController extends Controller
             abort(403);
         }
 
-        return ApiResponse::success(
-            StaffShift::with('user:id,name,department,email')->orderByDesc('shift_date')->get()
-        );
+        $shifts = StaffShift::with('user:id,name,department,email')
+            ->orderByDesc('shift_date')
+            ->orderBy('start_time')
+            ->get();
+
+        $staffList = User::whereHas('roles', fn ($q) => $q->where('name', '!=', 'guest'))
+            ->orderBy('name')
+            ->get(['id', 'name', 'department', 'email']);
+
+        return ApiResponse::success([
+            'shifts' => $shifts,
+            'staff' => $staffList,
+        ]);
+    }
+
+    public function createShift(Request $request): JsonResponse
+    {
+        if (! $request->user()->can('staff.manage_shifts')) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'user_id' => ['required', 'integer', 'exists:users,id'],
+            'department' => ['required', 'string', 'max:60'],
+            'shift_date' => ['required', 'date'],
+            'start_time' => ['required', 'string', 'max:10'],
+            'end_time' => ['required', 'string', 'max:10'],
+            'handover_notes' => ['nullable', 'string', 'max:1000'],
+            'target_notes' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $shift = StaffShift::create([
+            ...$validated,
+            'status' => 'scheduled',
+            'performance_score' => 95,
+        ]);
+
+        return ApiResponse::success($shift->load('user:id,name,department,email'), 'Shift scheduled.', 201);
+    }
+
+    public function updateShift(string $uuid, Request $request): JsonResponse
+    {
+        $shift = StaffShift::where('uuid', $uuid)->firstOrFail();
+        $user = $request->user();
+        if (! $user->can('staff.manage_shifts') && $shift->user_id !== $user->id) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'action' => ['nullable', 'in:clock_in,clock_out,absent'],
+            'handover_notes' => ['nullable', 'string', 'max:1000'],
+            'target_notes' => ['nullable', 'string', 'max:255'],
+            'performance_score' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        $updates = [];
+        if (($validated['action'] ?? null) === 'clock_in') {
+            $updates['status'] = 'checked_in';
+            $updates['attendance_in_at'] = now();
+        } elseif (($validated['action'] ?? null) === 'clock_out') {
+            $updates['status'] = 'completed';
+            $updates['attendance_out_at'] = now();
+        } elseif (($validated['action'] ?? null) === 'absent' && $user->can('staff.manage_shifts')) {
+            $updates['status'] = 'absent';
+        }
+
+        if (array_key_exists('handover_notes', $validated)) {
+            $updates['handover_notes'] = $validated['handover_notes'];
+        }
+        if (array_key_exists('target_notes', $validated) && $user->can('staff.manage_shifts')) {
+            $updates['target_notes'] = $validated['target_notes'];
+        }
+        if (array_key_exists('performance_score', $validated) && $user->can('staff.manage_shifts')) {
+            $updates['performance_score'] = $validated['performance_score'];
+        }
+
+        $shift->update($updates);
+
+        return ApiResponse::success($shift->fresh('user:id,name,department,email'), 'Shift & attendance updated.');
     }
 
     public function notifications(Request $request): JsonResponse

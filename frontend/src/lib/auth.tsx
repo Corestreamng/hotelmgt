@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { apiRequest, getAuthToken, setAuthToken } from './api';
-import { Currency, Locale } from './i18n';
+import { Currency, Locale, setFxRatesFromSettings } from './i18n';
 
 export interface AuthUser {
   id: number;
@@ -81,6 +81,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     refreshMe();
+    apiRequest<{ settings?: Record<string, Record<string, unknown>> }>('/public/overview')
+      .then((res) => {
+        const fx = res.settings?.['hotel.fx_rates'] as Partial<Record<Currency, number>> | undefined;
+        setFxRatesFromSettings(fx);
+      })
+      .catch(() => {});
   }, [refreshMe]);
 
   const setLocale = (next: Locale) => {

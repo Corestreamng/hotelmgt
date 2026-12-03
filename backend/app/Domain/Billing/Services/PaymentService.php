@@ -8,6 +8,8 @@ use App\Domain\Billing\Models\Payment;
 use App\Domain\Billing\Models\Refund;
 use App\Domain\Shared\Services\AuditService;
 use App\Domain\Shared\Services\NotificationService;
+use App\Domain\Shared\Support\HotelConfig;
+use App\Jobs\SendGuestCommunicationJob;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -169,6 +171,23 @@ class PaymentService
                     "Payment Confirmed — {$receipt->receipt_number}",
                     "Received {$payment->currency} ".number_format((float) $payment->amount, 2)." via {$payment->method}. Folio balance: {$folio->currency} ".number_format((float) $folio->balance, 2).'.',
                     "/guest/stays/{$payment->booking->uuid}"
+                );
+            }
+
+            if ($payment->booking?->guest) {
+                $guest = $payment->booking->guest;
+                SendGuestCommunicationJob::dispatch(
+                    $guest->user_id,
+                    'receipt',
+                    $guest->email,
+                    $guest->phone,
+                    "Payment Receipt {$receipt->receipt_number}",
+                    "Dear {$guest->first_name},\n\nWe confirm receipt of {$payment->currency} ".number_format((float) $payment->amount, 2).' via '.str_replace('_', ' ', $payment->method)." (Ref: {$payment->payment_reference}).\nAttached is your sequential receipt {$receipt->receipt_number}.",
+                    HotelConfig::propertyName().": Receipt {$receipt->receipt_number} issued for {$payment->currency} ".number_format((float) $payment->amount, 0).'.',
+                    'View Stay & Receipts',
+                    url("/guest/stays/{$payment->booking->uuid}"),
+                    $receipt->pdf_path,
+                    "{$receipt->receipt_number}.pdf"
                 );
             }
 

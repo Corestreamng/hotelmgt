@@ -9,8 +9,10 @@ use App\Domain\Reservations\Models\BookingRoom;
 use App\Domain\Reservations\Models\Room;
 use App\Domain\Shared\Services\AuditService;
 use App\Domain\Shared\Services\NotificationService;
+use App\Domain\Shared\Support\HotelConfig;
 use App\Events\RoomStatusUpdated;
 use App\Events\ServiceQueueUpdated;
+use App\Jobs\SendGuestCommunicationJob;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -347,6 +349,18 @@ class FrontDeskService
                     "/guest/stays/{$booking->uuid}"
                 );
             }
+
+            SendGuestCommunicationJob::dispatch(
+                $booking->guest->user_id,
+                'survey',
+                $booking->guest->email,
+                $booking->guest->phone,
+                "Your Reflections on Stay {$booking->reference}",
+                "Dear {$booking->guest->first_name},\n\nThank you for departing ".HotelConfig::propertyName().'. We would value a brief moment of your impressions in our Guest Sanctuary, along with your 15% return privilege code AURELIA15.',
+                HotelConfig::propertyName().": Thank you for staying with us ({$booking->reference}). Share your feedback in the Guest Portal.",
+                'Share Stay Impressions',
+                url("/guest/stays/{$booking->uuid}")
+            );
 
             return $booking->fresh(['guest', 'bookingRooms.room', 'primaryFolio.items', 'primaryFolio.receipts']);
         });

@@ -6,6 +6,7 @@ use App\Domain\Billing\Models\Folio;
 use App\Domain\Billing\Models\FolioItem;
 use App\Domain\Billing\Models\Payment;
 use App\Domain\Shared\Services\AuditService;
+use App\Domain\Shared\Support\HotelConfig;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -35,8 +36,8 @@ class FolioService
     ): FolioItem {
         return DB::transaction(function () use ($folio, $sourceType, $description, $quantity, $unitPrice, $actor, $sourceId, $applyTaxes) {
             $lineSubtotal = round($quantity * $unitPrice, 2);
-            $taxAmount = $applyTaxes ? round($lineSubtotal * (float) config('hotel.tax_rate', 0.075), 2) : 0.0;
-            $serviceAmount = $applyTaxes ? round($lineSubtotal * (float) config('hotel.service_charge_rate', 0.10), 2) : 0.0;
+            $taxAmount = $applyTaxes ? round($lineSubtotal * HotelConfig::taxRate(), 2) : 0.0;
+            $serviceAmount = $applyTaxes ? round($lineSubtotal * HotelConfig::serviceChargeRate(), 2) : 0.0;
             $totalAmount = round($lineSubtotal + $taxAmount + $serviceAmount, 2);
 
             $item = FolioItem::create([

@@ -10,6 +10,7 @@ use App\Domain\Reservations\Models\RoomType;
 use App\Domain\Reservations\Services\BookingService;
 use App\Domain\Reservations\Services\FrontDeskService;
 use App\Domain\Shared\Http\ApiResponse;
+use App\Events\ConciergeMessageSent;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\BookingStoreRequest;
 use Illuminate\Http\JsonResponse;
@@ -93,12 +94,29 @@ class FrontDeskController extends Controller
             ->orderBy('number')
             ->get();
 
+        $tapeWindowStart = now()->subDays(1)->toDateString();
+        $tapeWindowEnd = now()->addDays(10)->toDateString();
+        $tapeBookings = Booking::with(['guest:id,first_name,last_name', 'bookingRooms.room:id,number', 'bookingRooms.roomType:id,name'])
+            ->whereIn('status', ['pending_payment', 'confirmed', 'checked_in'])
+            ->where('check_in_date', '<=', $tapeWindowEnd)
+            ->where('check_out_date', '>=', $tapeWindowStart)
+            ->orderBy('check_in_date')
+            ->get();
+
+        $conciergeThreads = Booking::with(['guest:id,first_name,last_name', 'bookingRooms.room:id,number', 'conciergeMessages.sender:id,name'])
+            ->whereHas('conciergeMessages')
+            ->orderByDesc('updated_at')
+            ->limit(25)
+            ->get();
+
         return ApiResponse::success([
             'today' => $today,
             'arrivals' => $arrivals,
             'departures' => $departures,
             'in_house' => $inHouse,
             'bookings' => $allBookings,
+            'tape_bookings' => $tapeBookings,
+            'concierge_threads' => $conciergeThreads,
             'rooms' => $rooms,
             'room_types' => RoomType::orderBy('sort_order')->get(),
         ]);
@@ -281,6 +299,21 @@ class FrontDeskController extends Controller
             'body' => $validated['body'],
         ]);
 
+        event(new ConciergeMessageSent($msg, $booking->uuid));
+
         return ApiResponse::success($msg->load('sender:id,name'), 'Reply sent to guest.', 201);
+    }
+
+    public function markConciergeRead(string $uuid, Request $request): JsonResponse
+    {
+        $booking = Booking::where('uuid', $uuid)->firstOrFail();
+        Gate::authorize('update', $booking);
+
+        ConciergeMessage::where('booking_id', $booking->id)
+            ->where('sender_role', 'guest')
+            ->whereNull('read_at')
+            ->update(['read_at' => now()]);
+
+        return ApiResponse::success(['marked' => true]);
     }
 }

@@ -53,7 +53,7 @@ class SpaEventsService
                 'notes' => $data['notes'] ?? null,
             ]);
 
-            if ($chargeMethod === 'room_folio' && $booking?->primaryFolio) {
+            if ($booking?->primaryFolio) {
                 $sourceType = $data['category'] === 'spa' ? 'spa' : ($data['category'] === 'airport_pickup' ? 'airport_pickup' : 'event');
                 $this->folioService->addCharge(
                     $booking->primaryFolio,

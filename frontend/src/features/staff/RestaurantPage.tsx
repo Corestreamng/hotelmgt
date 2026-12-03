@@ -33,6 +33,13 @@ interface DiningQueueDto {
     status: string;
     active_order?: { order_number: string; status: string } | null;
   }>;
+  in_house_stays?: Array<{
+    booking_id: number;
+    reference: string;
+    guest_name: string;
+    room_id: number | null;
+    room_number: string | null;
+  }>;
 }
 
 export function RestaurantPage() {
@@ -43,6 +50,7 @@ export function RestaurantPage() {
   const [tableNumber, setTableNumber] = useState('T-02');
   const [chargeMethod, setChargeMethod] = useState<'card_pos' | 'card_online' | 'bank_transfer' | 'room_folio'>('card_pos');
   const [selectedItemId, setSelectedItemId] = useState<number>(1);
+  const [selectedStayBookingId, setSelectedStayBookingId] = useState<number | ''>('');
 
   const { data, isLoading } = useQuery({
     queryKey: ['restaurant-queue'],
@@ -60,17 +68,20 @@ export function RestaurantPage() {
   });
 
   const createOrder = useMutation({
-    mutationFn: () =>
-      apiRequest('/operations/dining/orders', {
+    mutationFn: () => {
+      const stay = data?.in_house_stays?.find((s) => s.booking_id === selectedStayBookingId) ?? data?.in_house_stays?.[0];
+      return apiRequest('/operations/dining/orders', {
         method: 'POST',
         body: JSON.stringify({
           outlet_id: selectedOutletId,
           table_number: tableNumber,
           order_type: 'dine_in',
           charge_method: chargeMethod,
+          ...(chargeMethod === 'room_folio' && stay ? { booking_id: stay.booking_id, room_id: stay.room_id } : {}),
           items: [{ menu_item_id: selectedItemId, quantity: 1 }],
         }),
-      }),
+      });
+    },
     onSuccess: () => {
       setBanner('Dine-in order sent to kitchen display.');
       qc.invalidateQueries({ queryKey: ['restaurant-queue'] });
@@ -189,6 +200,20 @@ export function RestaurantPage() {
                     <option value="bank_transfer">Verified Bank Transfer</option>
                     <option value="room_folio">Charge to Suite Folio</option>
                   </select>
+                  {chargeMethod === 'room_folio' && (
+                    <select
+                      aria-label="Select in-house suite folio"
+                      value={selectedStayBookingId || data?.in_house_stays?.[0]?.booking_id || ''}
+                      onChange={(e) => setSelectedStayBookingId(Number(e.target.value))}
+                      className="w-full rounded-control border border-border bg-surface px-2.5 py-2"
+                    >
+                      {(data?.in_house_stays ?? []).map((st) => (
+                        <option key={st.booking_id} value={st.booking_id}>
+                          Suite {st.room_number} · {st.guest_name} ({st.reference})
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <Button onClick={() => createOrder.mutate()} loading={createOrder.isPending} className="w-full">
                     <Plus className="h-4 w-4" aria-hidden="true" />
                     <span>Send Order for {tableNumber}</span>

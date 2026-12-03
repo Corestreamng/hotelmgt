@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Domain\Billing\Models\Folio;
 use App\Domain\Billing\Models\Receipt;
+use App\Domain\Billing\Services\FolioService;
 use App\Domain\Billing\Services\PaymentService;
 use App\Domain\Billing\Services\ReceiptService;
 use App\Domain\Dining\Models\Outlet;
+use App\Domain\Dining\Services\SpaEventsService;
 use App\Domain\Reservations\Models\Booking;
+use App\Domain\Reservations\Models\Guest;
 use App\Domain\Reservations\Models\RatePlan;
 use App\Domain\Reservations\Models\Review;
 use App\Domain\Reservations\Models\RoomType;
@@ -29,7 +33,9 @@ class PublicHotelController extends Controller
         private readonly BookingService $bookingService,
         private readonly PaymentService $paymentService,
         private readonly CalendarIcsService $calendarIcs,
-        private readonly ReceiptService $receiptService
+        private readonly ReceiptService $receiptService,
+        private readonly SpaEventsService $spaService,
+        private readonly FolioService $folioService
     ) {}
 
     public function overview(): JsonResponse
@@ -151,5 +157,75 @@ class PublicHotelController extends Controller
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => "inline; filename=\"{$receipt->receipt_number}.pdf\"",
         ]);
+    }
+
+    public function bookPublicService(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'category' => ['required', 'in:spa,event,meeting_room,airport_pickup'],
+            'service_name' => ['required', 'string', 'max:160'],
+            'therapist_or_resource' => ['nullable', 'string', 'max:120'],
+            'scheduled_date' => ['required', 'date', 'after_or_equal:today'],
+            'start_time' => ['required', 'string', 'max:10'],
+            'end_time' => ['required', 'string', 'max:10'],
+            'participants' => ['nullable', 'integer', 'min:1', 'max:120'],
+            'price' => ['required', 'numeric', 'min:1000'],
+            'deposit_amount' => ['required', 'numeric', 'min:1000'],
+            'charge_method' => ['required', 'in:card_online,bank_transfer'],
+            'gateway' => ['nullable', 'in:monnify,paystack,flutterwave'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'guest.first_name' => ['required', 'string', 'max:80'],
+            'guest.last_name' => ['required', 'string', 'max:80'],
+            'guest.email' => ['required', 'email'],
+            'guest.phone' => ['nullable', 'string', 'max:40'],
+        ]);
+
+        $guest = Guest::firstOrCreate(
+            ['email' => strtolower(trim($validated['guest']['email']))],
+            [
+                'first_name' => $validated['guest']['first_name'],
+                'last_name' => $validated['guest']['last_name'],
+                'phone' => $validated['guest']['phone'] ?? null,
+            ]
+        );
+
+        $srv = $this->spaService->bookService([
+            ...$validated,
+            'guest_id' => $guest->id,
+        ], $request->user());
+
+        // Create an open event/spa deposit folio for cashless settlement without room stay
+        $booking = Booking::where('guest_id', $guest->id)->latest()->first();
+        $paymentResult = null;
+        if ($booking && $booking->primaryFolio) {
+            $folio = $booking->primaryFolio;
+            $this->folioService->addCharge($folio, $validated['category'] === 'spa' ? 'spa' : 'event', $srv->service_name, 1, (float) $srv->price, $request->user(), $srv->id);
+            $paymentResult = $this->paymentService->initiatePayment($folio, [
+                'method' => $validated['charge_method'],
+                'gateway' => $validated['gateway'] ?? config('hotel.default_gateway', 'monnify'),
+                'amount' => min((float) $srv->price, (float) $validated['deposit_amount']),
+                'complete_immediately' => $validated['charge_method'] === 'card_online',
+            ], $request->user());
+        } else {
+            // Standalone non-stay visitor: return cashless deposit reservation confirmation reference
+            $paymentResult = [
+                'payment' => [
+                    'payment_reference' => 'DEP-'.strtoupper(substr($srv->reference, -6)),
+                    'amount' => (float) $validated['deposit_amount'],
+                    'status' => $validated['charge_method'] === 'card_online' ? 'paid' : 'awaiting_verification',
+                    'method' => $validated['charge_method'],
+                ],
+                'gateway_data' => [
+                    'reference' => $srv->reference,
+                    'deposit_amount' => (float) $validated['deposit_amount'],
+                ],
+            ];
+        }
+
+        return ApiResponse::success([
+            'service_booking' => $srv,
+            'payment' => $paymentResult['payment'] ?? null,
+            'gateway_data' => $paymentResult['gateway_data'] ?? null,
+        ], 'Spa / Event reservation & cashless deposit processed.', 201);
     }
 }

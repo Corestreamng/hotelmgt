@@ -1,6 +1,23 @@
 <?php
 
 return [
+    'property' => [
+        'name' => env('HOTEL_NAME', 'Maison Aurelia'),
+        'tagline' => env('HOTEL_TAGLINE', 'Quiet Luxury on Bourdillon Crescent'),
+        'address' => env('HOTEL_ADDRESS', '14 Bourdillon Crescent, Ikoyi, Lagos'),
+        'phone' => env('HOTEL_PHONE', '+234 800 287 3542'),
+        'email' => env('HOTEL_EMAIL', 'concierge@maisonaurelia.com'),
+    ],
+    'sms' => [
+        'driver' => env('SMS_DRIVER', 'log'), // log | termii
+        'live_http' => (bool) env('SMS_LIVE_HTTP', false),
+        'termii' => [
+            'api_key' => env('TERMII_API_KEY', ''),
+            'sender_id' => env('TERMII_SENDER_ID', 'Aurelia'),
+            'base_url' => env('TERMII_BASE_URL', 'https://api.ng.termii.com'),
+            'channel' => env('TERMII_CHANNEL', 'dnd'),
+        ],
+    ],
     'default_gateway' => env('PAYMENT_DEFAULT_GATEWAY', 'monnify'),
     'live_http' => (bool) env('PAYMENT_LIVE_HTTP', false),
     'currency' => env('HOTEL_DEFAULT_CURRENCY', 'NGN'),

@@ -30,8 +30,9 @@ interface BookingDto {
   nights: number;
   digital_check_in_completed_at: string | null;
   digital_key_code: string | null;
-  guest: { id: number; uuid: string; first_name: string; last_name: string; email: string; phone: string; is_vip: boolean; vip_tier: string; corporate_account_name?: string };
+  guest: { id: number; uuid: string; first_name: string; last_name: string; email: string; phone: string; is_vip: boolean; vip_tier: string; id_document_uploaded?: boolean; corporate_account_name?: string };
   booking_rooms: Array<{ id: number; room_type_id: number; room_id: number | null; room?: RoomDto; room_type?: { name: string } }>;
+  concierge_messages?: Array<{ uuid: string; sender_role: string; body: string; read_at: string | null; created_at: string; sender?: { name: string } }>;
   primary_folio?: {
     uuid: string;
     folio_number: string;
@@ -50,6 +51,8 @@ interface WorkspaceDto {
   departures: BookingDto[];
   in_house: BookingDto[];
   bookings: { data: BookingDto[] };
+  tape_bookings?: BookingDto[];
+  concierge_threads?: BookingDto[];
   rooms: RoomDto[];
   room_types: Array<{ id: number; name: string; base_rate: string }>;
 }
@@ -57,7 +60,7 @@ interface WorkspaceDto {
 export function FrontDeskPage() {
   const { currency, hasPermission } = useAuth();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<'desk' | 'rack' | 'walkin' | 'guests'>('desk');
+  const [tab, setTab] = useState<'desk' | 'rack' | 'concierge' | 'walkin' | 'guests'>('desk');
   const [banner, setBanner] = useState<{ tone: 'success' | 'error'; msg: string } | null>(null);
   const [activeBooking, setActiveBooking] = useState<BookingDto | null>(null);
   const [checkInRoomId, setCheckInRoomId] = useState<number | ''>('');
@@ -68,6 +71,8 @@ export function FrontDeskPage() {
   const [chargeDesc, setChargeDesc] = useState('');
   const [chargePrice, setChargePrice] = useState('');
   const [draggedBookingUuid, setDraggedBookingUuid] = useState<string | null>(null);
+  const [dragAction, setDragAction] = useState<'checkin' | 'move'>('checkin');
+  const [conciergeReplies, setConciergeReplies] = useState<Record<string, string>>({});
 
   // Walk-in form
   const today = new Date().toISOString().slice(0, 10);
@@ -126,18 +131,35 @@ export function FrontDeskPage() {
   });
 
   const moveRoomMut = useMutation({
-    mutationFn: () =>
-      apiRequest<BookingDto>(`/front-desk/bookings/${activeBooking?.uuid}/move-room`, {
+    mutationFn: (override?: { bookingUuid?: string; roomId?: number; reason?: string }) => {
+      const targetBookingUuid = override?.bookingUuid ?? activeBooking?.uuid;
+      const targetRoomId = override?.roomId ?? moveRoomId;
+      const reason = override?.reason ?? (moveReason || 'Front desk reassignment');
+      return apiRequest<BookingDto>(`/front-desk/bookings/${targetBookingUuid}/move-room`, {
         method: 'POST',
-        body: JSON.stringify({ room_id: moveRoomId, reason: moveReason || 'Front desk reassignment' }),
-      }),
+        body: JSON.stringify({ room_id: targetRoomId, reason }),
+      });
+    },
     onSuccess: (updated) => {
-      setActiveBooking(updated);
+      if (activeBooking?.uuid === updated.uuid) setActiveBooking(updated);
       setMoveRoomId('');
       setMoveReason('');
-      refresh('Suite reassigned.');
+      refresh(`Room reassigned cleanly for ${updated.reference}.`);
     },
     onError: (err) => refresh(err instanceof Error ? err.message : 'Room move failed.', 'error'),
+  });
+
+  const replyConciergeMut = useMutation({
+    mutationFn: ({ uuid, body }: { uuid: string; body: string }) =>
+      apiRequest(`/front-desk/bookings/${uuid}/concierge`, {
+        method: 'POST',
+        body: JSON.stringify({ body }),
+      }),
+    onSuccess: (_, vars) => {
+      setConciergeReplies((prev) => ({ ...prev, [vars.uuid]: '' }));
+      apiRequest(`/front-desk/bookings/${vars.uuid}/concierge/read`, { method: 'POST' }).catch(() => {});
+      refresh('Concierge reply sent to guest.');
+    },
   });
 
   const extendMut = useMutation({
@@ -219,6 +241,7 @@ export function FrontDeskPage() {
             {[
               ['desk', 'Arrivals / In-House'],
               ['rack', 'Room Rack & Tape'],
+              ['concierge', 'Concierge Desk'],
               ['walkin', 'New Walk-In'],
               ['guests', 'Guest Profiles'],
             ].map(([id, label]) => (
@@ -268,10 +291,13 @@ export function FrontDeskPage() {
                           <div>{b.booking_rooms[0]?.room_type?.name}</div>
                           <div className="font-mono text-ink-muted">Room {b.booking_rooms[0]?.room?.number ?? 'Unassigned'}</div>
                         </td>
-                        <td className="p-2">
+                        <td className="p-2 flex flex-wrap gap-1">
                           <Badge tone={b.digital_check_in_completed_at ? 'success' : 'neutral'}>
                             {b.digital_check_in_completed_at ? 'Ready' : 'Pending'}
                           </Badge>
+                          {b.guest.id_document_uploaded && (
+                            <Badge tone="champagne">ID Uploaded</Badge>
+                          )}
                         </td>
                         <td className="p-2 text-right space-x-1">
                           <Button size="sm" variant="outline" onClick={() => setActiveBooking(b)}>Manage</Button>
@@ -324,21 +350,110 @@ export function FrontDeskPage() {
           </div>
         ) : tab === 'rack' ? (
           <div className="space-y-6">
-            <Card className="p-4">
-              <p className="text-xs text-ink-muted mb-3">
-                Drag an arrival card below onto any clean/inspected vacant room tile to reassign instantly.
+            <Card className="p-4 space-y-3">
+              <p className="text-xs text-ink-muted">
+                Drag an arrival pill (Check-In) or an occupied stay pill (Room Move) onto any clean/inspected vacant room tile below.
               </p>
               <div className="flex flex-wrap gap-2">
                 {data?.arrivals.map((b) => (
                   <div
                     key={b.uuid}
                     draggable
-                    onDragStart={() => setDraggedBookingUuid(b.uuid)}
+                    onDragStart={() => {
+                      setDraggedBookingUuid(b.uuid);
+                      setDragAction('checkin');
+                    }}
                     className="cursor-grab rounded-control border border-champagne/50 bg-surface-subtle px-3 py-2 text-xs"
                   >
-                    <span className="font-mono font-semibold">{b.reference}</span> &middot; {b.guest.first_name} {b.guest.last_name}
+                    <span className="font-mono font-semibold text-champagne">ARRIVAL {b.reference}</span> &middot; {b.guest.first_name} {b.guest.last_name}
                   </div>
                 ))}
+                {data?.in_house.map((b) => (
+                  <div
+                    key={`mv-${b.uuid}`}
+                    draggable
+                    onDragStart={() => {
+                      setDraggedBookingUuid(b.uuid);
+                      setDragAction('move');
+                    }}
+                    className="cursor-grab rounded-control border border-border-strong bg-forest/15 px-3 py-2 text-xs"
+                  >
+                    <span className="font-mono font-semibold text-ink">MOVE Suite {b.booking_rooms[0]?.room?.number}</span> &middot; {b.guest.first_name} {b.guest.last_name}
+                  </div>
+                ))}
+              </div>
+            </Card>
+
+            {/* 7-Day Room Tape Chart */}
+            <Card className="p-4 space-y-3">
+              <h2 className="font-serif text-xl font-medium text-ink">7-Day Room Tape Chart</h2>
+              <div className="table-wrapper">
+                <table className="data-table text-[11px]">
+                  <caption className="visually-hidden">Seven day room allocation tape chart</caption>
+                  <thead>
+                    <tr className="text-left text-ink-muted">
+                      <th scope="col" className="p-2 sticky left-0 bg-surface-elevated">Suite</th>
+                      {Array.from({ length: 7 }, (_, i) => {
+                        const d = new Date(Date.now() + i * 86400000).toISOString().slice(0, 10);
+                        return <th key={d} scope="col" className="p-2 font-mono">{d.slice(5)}</th>;
+                      })}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {(data?.rooms ?? []).map((room) => (
+                      <tr key={`tape-${room.uuid}`}>
+                        <td className="p-2 font-mono font-semibold sticky left-0 bg-surface-elevated">
+                          {room.number} <span className="text-ink-muted font-sans font-normal">{room.room_type?.name?.split(' ')[0]}</span>
+                        </td>
+                        {Array.from({ length: 7 }, (_, i) => {
+                          const day = new Date(Date.now() + i * 86400000).toISOString().slice(0, 10);
+                          const occupant = (data?.tape_bookings ?? []).find((tb) =>
+                            tb.booking_rooms.some((br) => br.room_id === room.id) &&
+                            tb.check_in_date.slice(0, 10) <= day &&
+                            tb.check_out_date.slice(0, 10) > day
+                          );
+                          return (
+                            <td
+                              key={`${room.uuid}-${day}`}
+                              onDragOver={(e) => e.preventDefault()}
+                              onDrop={() => {
+                                if (draggedBookingUuid) {
+                                  if (dragAction === 'move') {
+                                    moveRoomMut.mutate({ bookingUuid: draggedBookingUuid, roomId: room.id, reason: 'Tape chart drag-and-drop room move' });
+                                  } else {
+                                    checkInMut.mutate({ uuid: draggedBookingUuid, roomId: room.id });
+                                  }
+                                  setDraggedBookingUuid(null);
+                                }
+                              }}
+                              className="p-1.5"
+                            >
+                              {occupant ? (
+                                <div
+                                  draggable
+                                  onDragStart={() => {
+                                    setDraggedBookingUuid(occupant.uuid);
+                                    setDragAction(occupant.status === 'checked_in' ? 'move' : 'checkin');
+                                  }}
+                                  className={`cursor-grab truncate rounded px-2 py-1 text-[10px] font-medium ${
+                                    occupant.status === 'checked_in'
+                                      ? 'bg-forest text-ink-inverse'
+                                      : 'bg-champagne/25 text-ink'
+                                  }`}
+                                  title={`${occupant.reference} · ${occupant.guest.first_name} ${occupant.guest.last_name}`}
+                                >
+                                  {occupant.guest.last_name}
+                                </div>
+                              ) : (
+                                <span className="text-ink-muted/40">—</span>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </Card>
 
@@ -363,7 +478,11 @@ export function FrontDeskPage() {
                           onDragOver={(e) => e.preventDefault()}
                           onDrop={() => {
                             if (draggedBookingUuid) {
-                              checkInMut.mutate({ uuid: draggedBookingUuid, roomId: room.id });
+                              if (dragAction === 'move') {
+                                moveRoomMut.mutate({ bookingUuid: draggedBookingUuid, roomId: room.id, reason: 'Room rack drag-and-drop move' });
+                              } else {
+                                checkInMut.mutate({ uuid: draggedBookingUuid, roomId: room.id });
+                              }
                               setDraggedBookingUuid(null);
                             }
                           }}
@@ -383,6 +502,56 @@ export function FrontDeskPage() {
               );
             })}
           </div>
+        ) : tab === 'concierge' ? (
+          <Card className="p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-serif text-2xl font-medium text-ink">Guest Concierge Live Inbox</h2>
+              <Badge tone="success">Live Desk Connected</Badge>
+            </div>
+            {(data?.concierge_threads ?? []).length === 0 ? (
+              <p className="text-xs text-ink-muted">No active guest concierge conversations.</p>
+            ) : (
+              <div className="grid gap-4 lg:grid-cols-2">
+                {(data?.concierge_threads ?? []).map((thread) => (
+                  <div key={thread.uuid} className="rounded-control border border-border bg-surface p-4 space-y-3 text-xs">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="font-semibold text-ink">{thread.guest.first_name} {thread.guest.last_name}</div>
+                        <div className="font-mono text-ink-muted">{thread.reference} · Suite {thread.booking_rooms[0]?.room?.number ?? 'Assigned'}</div>
+                      </div>
+                      <Badge tone={(thread.concierge_messages ?? []).some((m) => m.sender_role === 'guest' && !m.read_at) ? 'warning' : 'success'}>
+                        {(thread.concierge_messages ?? []).some((m) => m.sender_role === 'guest' && !m.read_at) ? 'Unread' : 'Replied'}
+                      </Badge>
+                    </div>
+                    <div className="max-h-40 overflow-y-auto space-y-1.5 rounded bg-surface-subtle p-2.5">
+                      {(thread.concierge_messages ?? []).map((m) => (
+                        <div key={m.uuid} className={`p-2 rounded ${m.sender_role === 'staff' ? 'bg-forest/15 ml-4' : 'bg-surface mr-4'}`}>
+                          <span className="font-semibold">{m.sender_role === 'staff' ? (m.sender?.name || 'Concierge') : thread.guest.first_name}: </span>
+                          <span>{m.body}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const text = conciergeReplies[thread.uuid] || '';
+                        if (text.trim()) replyConciergeMut.mutate({ uuid: thread.uuid, body: text });
+                      }}
+                      className="flex gap-2"
+                    >
+                      <input
+                        value={conciergeReplies[thread.uuid] ?? ''}
+                        onChange={(e) => setConciergeReplies((p) => ({ ...p, [thread.uuid]: e.target.value }))}
+                        placeholder="Reply to guest request..."
+                        className="flex-1 rounded-control border border-border bg-surface-elevated px-2.5 py-1.5"
+                      />
+                      <Button type="submit" size="sm" loading={replyConciergeMut.isPending}>Reply</Button>
+                    </form>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
         ) : tab === 'walkin' ? (
           <Card className="max-w-2xl p-6">
             <h2 className="flex items-center gap-2 font-serif text-2xl font-medium text-ink">

@@ -1,11 +1,12 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatMoney } from '@/lib/i18n';
 import { PublicLayout } from '@/layouts/PublicLayout';
 import { HotelImage } from '@/components/ui/HotelImage';
-import { Badge } from '@/components/ui/Primitives';
+import { Badge, Button, Card, StatusBanner } from '@/components/ui/Primitives';
 
 interface OutletDto {
   uuid: string;
@@ -129,11 +130,16 @@ export function SpaPage() {
             </div>
           ))}
         </div>
-        <div>
-          <Link to="/guest" className="inline-flex rounded-control bg-forest px-5 py-2.5 text-xs font-semibold uppercase tracking-label text-ink-inverse">
-            Reserve via Guest Sanctuary
-          </Link>
-        </div>
+        <PublicServiceBookingPanel
+          category="spa"
+          title="Reserve Botanical Ritual with Cashless Deposit"
+          options={[
+            { label: 'Shea & Neroli Deep Restorative Ritual (90 min)', price: 120000, resource: 'Soraia Mendes' },
+            { label: 'Limestone Hammam & Black Soap Purification (75 min)', price: 95000, resource: 'Amara Diallo' },
+            { label: 'Botanical Facial Sculpt & Cryo Quartz (60 min)', price: 88000, resource: 'Kofi Mensah' },
+            { label: 'Couples Thermal Pavilion Immersion (120 min)', price: 215000, resource: 'Soraia Mendes' },
+          ]}
+        />
       </section>
     </PublicLayout>
   );
@@ -175,8 +181,102 @@ export function EventsPage() {
             </div>
           ))}
         </div>
+        <PublicServiceBookingPanel
+          category="event"
+          title="Hold Pavilion or Boardroom Date (50% Cashless Deposit)"
+          options={[
+            { label: 'Bourdillon Boardroom I Full-Day Summit', price: 450000, resource: 'Bourdillon Boardroom I' },
+            { label: 'Candlelit Garden Salon Private Dinner', price: 950000, resource: 'Limestone Courtyard Salon' },
+            { label: 'The Pavilion Ballroom Full Reception', price: 1850000, resource: 'Aurelia Ballroom' },
+          ]}
+        />
       </section>
     </PublicLayout>
+  );
+}
+
+function PublicServiceBookingPanel({
+  category,
+  title,
+  options,
+}: {
+  category: 'spa' | 'event';
+  title: string;
+  options: Array<{ label: string; price: number; resource: string }>;
+}) {
+  const { currency } = useAuth();
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const [date, setDate] = useState(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
+  const [startTime, setStartTime] = useState('14:00');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [email, setEmail] = useState('');
+  const [method, setMethod] = useState<'card_online' | 'bank_transfer'>('card_online');
+  const [confirmedRef, setConfirmedRef] = useState<string | null>(null);
+
+  const selected = options[selectedIdx] ?? options[0];
+  const deposit = Math.round(selected.price * 0.5);
+
+  const bookMut = useMutation({
+    mutationFn: () =>
+      apiRequest<{ service_booking: { reference: string } }>('/public/services', {
+        method: 'POST',
+        body: JSON.stringify({
+          category,
+          service_name: selected.label,
+          therapist_or_resource: selected.resource,
+          scheduled_date: date,
+          start_time: startTime,
+          end_time: category === 'spa' ? '15:30' : '20:00',
+          participants: category === 'spa' ? 1 : 12,
+          price: selected.price,
+          deposit_amount: deposit,
+          charge_method: method,
+          guest: { first_name: firstName, last_name: lastName, email },
+        }),
+      }),
+    onSuccess: (res) => setConfirmedRef(res.service_booking.reference),
+  });
+
+  return (
+    <Card className="p-6 space-y-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-serif text-2xl font-medium text-ink">{title}</h2>
+        <span className="text-xs text-ink-muted">
+          Required Deposit (50%): <strong className="text-ink font-mono">{formatMoney(deposit, currency)}</strong>
+        </span>
+      </div>
+      {confirmedRef && (
+        <StatusBanner tone="success" message={`Reservation ${confirmedRef} confirmed with cashless deposit ${formatMoney(deposit, currency)}.`} />
+      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          bookMut.mutate();
+        }}
+        className="grid gap-3 sm:grid-cols-3 text-xs"
+      >
+        <select value={selectedIdx} onChange={(e) => setSelectedIdx(Number(e.target.value))} className="sm:col-span-2 rounded-control border border-border bg-surface px-3 py-2">
+          {options.map((opt, idx) => (
+            <option key={opt.label} value={idx}>
+              {opt.label} — {formatMoney(opt.price, currency)} ({opt.resource})
+            </option>
+          ))}
+        </select>
+        <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className="rounded-control border border-border bg-surface px-3 py-2" />
+        <input required value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="First name" className="rounded-control border border-border bg-surface px-3 py-2" />
+        <input required value={lastName} onChange={(e) => setLastName(e.target.value)} placeholder="Last name" className="rounded-control border border-border bg-surface px-3 py-2" />
+        <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email address" className="rounded-control border border-border bg-surface px-3 py-2" />
+        <input type="time" required value={startTime} onChange={(e) => setStartTime(e.target.value)} className="rounded-control border border-border bg-surface px-3 py-2" />
+        <select value={method} onChange={(e) => setMethod(e.target.value as 'card_online' | 'bank_transfer')} className="rounded-control border border-border bg-surface px-3 py-2">
+          <option value="card_online">Online Card Deposit (Monnify / Paystack)</option>
+          <option value="bank_transfer">Bank Transfer Deposit</option>
+        </select>
+        <Button type="submit" loading={bookMut.isPending}>
+          Pay Deposit ({formatMoney(deposit, currency)})
+        </Button>
+      </form>
+    </Card>
   );
 }
 

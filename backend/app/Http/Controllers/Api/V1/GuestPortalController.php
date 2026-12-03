@@ -16,11 +16,13 @@ use App\Domain\Reservations\Models\Review;
 use App\Domain\Reservations\Services\BookingService;
 use App\Domain\Shared\Http\ApiResponse;
 use App\Domain\Shared\Services\NotificationService;
+use App\Events\ConciergeMessageSent;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PaymentInitiateRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 
 class GuestPortalController extends Controller
 {
@@ -114,7 +116,7 @@ class GuestPortalController extends Controller
 
     public function digitalCheckIn(string $uuid, Request $request): JsonResponse
     {
-        $booking = Booking::where('uuid', $uuid)->firstOrFail();
+        $booking = Booking::with('guest')->where('uuid', $uuid)->firstOrFail();
         Gate::authorize('update', $booking);
 
         $validated = $request->validate([
@@ -123,8 +125,22 @@ class GuestPortalController extends Controller
             'nationality' => ['nullable', 'string', 'max:80'],
             'arrival_time' => ['required', 'string', 'max:20'],
             'special_requests' => ['nullable', 'string', 'max:1000'],
-            'preferences' => ['nullable', 'array'],
+            'preferences' => ['nullable'],
+            'id_document' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
         ]);
+
+        if (is_string($validated['preferences'] ?? null)) {
+            $decoded = json_decode($validated['preferences'], true);
+            $validated['preferences'] = is_array($decoded) ? $decoded : [];
+        }
+
+        if ($request->hasFile('id_document')) {
+            $file = $request->file('id_document');
+            $ext = $file->getClientOriginalExtension() ?: 'bin';
+            $filename = "guest-ids/{$booking->guest->uuid}-".now()->format('YmdHis').".{$ext}";
+            Storage::disk('local')->putFileAs('', $file, $filename);
+            $validated['id_document_path'] = $filename;
+        }
 
         return ApiResponse::success(
             $this->bookingService->completeDigitalCheckIn($booking, $validated, $request->user()),
@@ -169,18 +185,21 @@ class GuestPortalController extends Controller
 
     public function bookService(string $uuid, Request $request): JsonResponse
     {
-        $booking = Booking::where('uuid', $uuid)->firstOrFail();
+        $booking = Booking::with('primaryFolio')->where('uuid', $uuid)->firstOrFail();
         Gate::authorize('view', $booking);
 
         $validated = $request->validate([
             'category' => ['required', 'in:spa,event,meeting_room,airport_pickup'],
             'service_name' => ['required', 'string', 'max:160'],
+            'therapist_or_resource' => ['nullable', 'string', 'max:120'],
             'scheduled_date' => ['required', 'date', 'after_or_equal:today'],
             'start_time' => ['required', 'string', 'max:10'],
             'end_time' => ['required', 'string', 'max:10'],
-            'participants' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'participants' => ['nullable', 'integer', 'min:1', 'max:120'],
             'price' => ['required', 'numeric', 'min:0'],
+            'deposit_amount' => ['nullable', 'numeric', 'min:0'],
             'charge_method' => ['required', 'in:room_folio,card_online,bank_transfer'],
+            'gateway' => ['nullable', 'in:monnify,paystack,flutterwave'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -189,7 +208,22 @@ class GuestPortalController extends Controller
             'booking_id' => $booking->id,
         ], $request->user());
 
-        return ApiResponse::success($srv, 'Service reserved.', 201);
+        $paymentResult = null;
+        if (in_array($validated['charge_method'], ['card_online', 'bank_transfer'], true) && $booking->primaryFolio) {
+            $depositAmount = (float) ($validated['deposit_amount'] ?? $srv->price);
+            $paymentResult = $this->paymentService->initiatePayment($booking->primaryFolio, [
+                'method' => $validated['charge_method'],
+                'gateway' => $validated['gateway'] ?? config('hotel.default_gateway', 'monnify'),
+                'amount' => max(100, $depositAmount),
+                'complete_immediately' => $validated['charge_method'] === 'card_online',
+            ], $request->user());
+        }
+
+        return ApiResponse::success([
+            'service_booking' => $srv,
+            'payment' => $paymentResult['payment'] ?? null,
+            'gateway_data' => $paymentResult['gateway_data'] ?? null,
+        ], 'Service reserved.', 201);
     }
 
     public function requestHousekeeping(string $uuid, Request $request): JsonResponse
@@ -248,6 +282,8 @@ class GuestPortalController extends Controller
             'body' => $validated['body'],
         ]);
 
+        event(new ConciergeMessageSent($msg, $booking->uuid));
+
         $this->notifications->notifyRole(
             'front_desk',
             'concierge',
@@ -257,6 +293,19 @@ class GuestPortalController extends Controller
         );
 
         return ApiResponse::success($msg->load('sender:id,name'), 'Message delivered to concierge.', 201);
+    }
+
+    public function markConciergeRead(string $uuid, Request $request): JsonResponse
+    {
+        $booking = Booking::where('uuid', $uuid)->firstOrFail();
+        Gate::authorize('view', $booking);
+
+        ConciergeMessage::where('booking_id', $booking->id)
+            ->where('sender_role', 'staff')
+            ->whereNull('read_at')
+            ->update(['read_at' => now()]);
+
+        return ApiResponse::success(['marked' => true]);
     }
 
     public function submitReview(string $uuid, Request $request): JsonResponse

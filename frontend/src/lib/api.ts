@@ -43,11 +43,12 @@ export async function apiRequest<T>(
   }
 
   const token = getAuthToken();
+  const isFormData = typeof FormData !== 'undefined' && rest.body instanceof FormData;
   const res = await fetch(url, {
     ...rest,
     headers: {
       Accept: 'application/json',
-      'Content-Type': 'application/json',
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...headers,
     },

@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { apiDownload, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { formatMoney } from '@/lib/i18n';
+import { formatMoney, t } from '@/lib/i18n';
 import { PortalLayout } from '@/layouts/PortalLayout';
 import { CashlessPaymentWidget } from '@/components/ui/CashlessPaymentWidget';
 import { Badge, Button, Card, EmptyState, Skeleton, StatusBanner } from '@/components/ui/Primitives';
@@ -63,7 +63,7 @@ interface GuestDashboardDto {
     };
     orders: Array<{ uuid: string; order_number: string; status: string; total_amount: string; outlet?: { name: string }; items: Array<{ name: string; quantity: number }> }>;
     service_bookings: Array<{ uuid: string; reference: string; service_name: string; category: string; scheduled_date: string; start_time: string; status: string; price: string }>;
-    concierge_messages: Array<{ uuid: string; sender_role: string; body: string; created_at: string; sender?: { name: string } }>;
+    concierge_messages: Array<{ uuid: string; sender_role: string; body: string; read_at: string | null; created_at: string; sender?: { name: string } }>;
     review?: { overall_rating: number; comment: string; staff_response: string | null } | null;
   }>;
   housekeeping_requests: Array<{ uuid: string; task_type: string; status: string; linen_notes: string; room?: { number: string } }>;
@@ -78,7 +78,7 @@ interface GuestDashboardDto {
 }
 
 export function GuestPortalPage() {
-  const { currency } = useAuth();
+  const { currency, locale } = useAuth();
   const qc = useQueryClient();
   const [selectedStayUuid, setSelectedStayUuid] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
@@ -86,14 +86,22 @@ export function GuestPortalPage() {
   // Forms state
   const [idType, setIdType] = useState<'passport' | 'national_id' | 'drivers_license'>('passport');
   const [idNumber, setIdNumber] = useState('');
+  const [idFile, setIdFile] = useState<File | null>(null);
   const [arrivalTime, setArrivalTime] = useState('15:00');
+  const [prefPillow, setPrefPillow] = useState('Firm Buckwheat');
+  const [prefFloor, setPrefFloor] = useState('High Floor');
+  const [prefDietary, setPrefDietary] = useState('None');
   const [chatBody, setChatBody] = useState('');
   const [hkNotes, setHkNotes] = useState('Fresh bath towels and lavender pillow mist');
   const [mntTitle, setMntTitle] = useState('');
   const [mntDesc, setMntDesc] = useState('');
+  const [srvCategory, setSrvCategory] = useState<'spa' | 'event' | 'meeting_room'>('spa');
   const [spaName, setSpaName] = useState('Shea & Neroli Deep Restorative Ritual (90 min)');
+  const [srvResource, setSrvResource] = useState('Soraia Mendes');
   const [spaDate, setSpaDate] = useState(new Date().toISOString().slice(0, 10));
   const [spaTime, setSpaTime] = useState('16:00');
+  const [srvChargeMethod, setSrvChargeMethod] = useState<'room_folio' | 'card_online' | 'bank_transfer'>('room_folio');
+  const [srvDeposit, setSrvDeposit] = useState('60000');
   const [rating, setRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [cart, setCart] = useState<Record<number, number>>({});
@@ -101,7 +109,7 @@ export function GuestPortalPage() {
   const { data, isLoading } = useQuery({
     queryKey: ['guest-dashboard'],
     queryFn: () => apiRequest<GuestDashboardDto>('/guest/dashboard'),
-    refetchInterval: 15000,
+    refetchInterval: 8000,
   });
 
   const stays = data?.stays ?? [];
@@ -113,12 +121,22 @@ export function GuestPortalPage() {
   };
 
   const digitalCheckIn = useMutation({
-    mutationFn: () =>
-      apiRequest(`/guest/stays/${activeStay?.uuid}/digital-checkin`, {
+    mutationFn: () => {
+      const form = new FormData();
+      form.append('id_type', idType);
+      form.append('id_number', idNumber);
+      form.append('arrival_time', arrivalTime);
+      form.append('preferences', JSON.stringify({ pillow: prefPillow, floor: prefFloor, dietary: prefDietary }));
+      if (idFile) form.append('id_document', idFile);
+      return apiRequest(`/guest/stays/${activeStay?.uuid}/digital-checkin`, {
         method: 'POST',
-        body: JSON.stringify({ id_type: idType, id_number: idNumber, arrival_time: arrivalTime }),
-      }),
-    onSuccess: () => refresh('Digital check-in completed. Front desk has marked your arrival ready.'),
+        body: form,
+      });
+    },
+    onSuccess: () => {
+      setIdFile(null);
+      refresh('Digital check-in & ID verification submitted. Front desk has marked your arrival ready.');
+    },
   });
 
   const sendChat = useMutation({
@@ -160,16 +178,23 @@ export function GuestPortalPage() {
       apiRequest(`/guest/stays/${activeStay?.uuid}/services`, {
         method: 'POST',
         body: JSON.stringify({
-          category: 'spa',
+          category: srvCategory,
           service_name: spaName,
+          therapist_or_resource: srvResource,
           scheduled_date: spaDate,
           start_time: spaTime,
-          end_time: '17:30',
-          price: 120000,
-          charge_method: 'room_folio',
+          end_time: '18:00',
+          price: srvCategory === 'spa' ? 120000 : 450000,
+          deposit_amount: Number(srvDeposit) || 60000,
+          charge_method: srvChargeMethod,
         }),
       }),
-    onSuccess: () => refresh('Spa ritual reserved and posted to your stay folio.'),
+    onSuccess: () => refresh('Reservation & cashless settlement recorded for your stay.'),
+  });
+
+  const markRead = useMutation({
+    mutationFn: () => apiRequest(`/guest/stays/${activeStay?.uuid}/concierge/read`, { method: 'POST' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['guest-dashboard'] }),
   });
 
   const submitReview = useMutation({
@@ -307,10 +332,10 @@ export function GuestPortalPage() {
                         }}
                         className="border-t border-border pt-4 space-y-3"
                       >
-                        <h3 className="font-serif text-xl font-medium text-ink">Pre-Arrival Digital Check-In</h3>
+                        <h3 className="font-serif text-xl font-medium text-ink">{t(locale, 'digitalCheckIn')}</h3>
                         <div className="grid gap-3 sm:grid-cols-3">
                           <div>
-                            <label htmlFor="dci-type" className="block text-xs text-ink-muted">ID Document</label>
+                            <label htmlFor="dci-type" className="block text-xs text-ink-muted">{t(locale, 'idDocument')}</label>
                             <select id="dci-type" value={idType} onChange={(e) => setIdType(e.target.value as 'passport' | 'national_id' | 'drivers_license')} className="mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-2 text-xs">
                               <option value="passport">Passport</option>
                               <option value="national_id">National ID</option>
@@ -318,16 +343,48 @@ export function GuestPortalPage() {
                             </select>
                           </div>
                           <div>
-                            <label htmlFor="dci-num" className="block text-xs text-ink-muted">ID Number (Encrypted)</label>
+                            <label htmlFor="dci-num" className="block text-xs text-ink-muted">{t(locale, 'idNumber')}</label>
                             <input id="dci-num" required value={idNumber} onChange={(e) => setIdNumber(e.target.value)} className="mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-2 text-xs" />
                           </div>
                           <div>
-                            <label htmlFor="dci-eta" className="block text-xs text-ink-muted">Estimated Arrival</label>
+                            <label htmlFor="dci-eta" className="block text-xs text-ink-muted">{t(locale, 'estimatedArrival')}</label>
                             <input id="dci-eta" type="time" required value={arrivalTime} onChange={(e) => setArrivalTime(e.target.value)} className="mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-2 text-xs" />
                           </div>
                         </div>
+                        <div className="grid gap-3 sm:grid-cols-3">
+                          <div>
+                            <label htmlFor="dci-pillow" className="block text-xs text-ink-muted">Pillow Preference</label>
+                            <select id="dci-pillow" value={prefPillow} onChange={(e) => setPrefPillow(e.target.value)} className="mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-2 text-xs">
+                              <option>Firm Buckwheat</option>
+                              <option>Goose Down</option>
+                              <option>Hypoallergenic Microfibre</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label htmlFor="dci-floor" className="block text-xs text-ink-muted">Floor Level</label>
+                            <select id="dci-floor" value={prefFloor} onChange={(e) => setPrefFloor(e.target.value)} className="mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-2 text-xs">
+                              <option>High Floor</option>
+                              <option>Courtyard Level</option>
+                              <option>Quiet Corner Wing</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label htmlFor="dci-diet" className="block text-xs text-ink-muted">Dietary Notes</label>
+                            <input id="dci-diet" value={prefDietary} onChange={(e) => setPrefDietary(e.target.value)} className="mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-2 text-xs" />
+                          </div>
+                        </div>
+                        <div>
+                          <label htmlFor="dci-file" className="block text-xs text-ink-muted">{t(locale, 'idUpload')}</label>
+                          <input
+                            id="dci-file"
+                            type="file"
+                            accept=".jpg,.jpeg,.png,.pdf"
+                            onChange={(e) => setIdFile(e.target.files?.[0] ?? null)}
+                            className="mt-1 block w-full text-xs text-ink-secondary file:mr-3 file:rounded-control file:border file:border-border file:bg-surface-subtle file:px-3 file:py-1.5 file:text-xs"
+                          />
+                        </div>
                         <Button type="submit" loading={digitalCheckIn.isPending}>
-                          Complete Digital Check-In
+                          {t(locale, 'completeCheckIn')}
                         </Button>
                       </form>
                     )}
@@ -450,24 +507,64 @@ export function GuestPortalPage() {
                     </Card>
                   </div>
 
-                  {/* Spa Booking & Concierge Chat */}
+                  {/* Spa & Event Booking & Concierge Chat */}
                   <Card className="p-5 space-y-4">
                     <h3 className="flex items-center gap-2 font-serif text-xl font-medium text-ink">
                       <Sparkles className="h-4 w-4 text-champagne" aria-hidden="true" />
-                      <span>Book Spa Ritual</span>
+                      <span>{t(locale, 'bookSpaEvent')}</span>
                     </h3>
-                    <div className="grid gap-2 sm:grid-cols-3">
-                      <select value={spaName} onChange={(e) => setSpaName(e.target.value)} className="rounded-control border border-border bg-surface px-2.5 py-2 text-xs sm:col-span-2">
-                        <option>Shea &amp; Neroli Deep Restorative Ritual (90 min)</option>
-                        <option>Limestone Hammam &amp; Black Soap Purification (75 min)</option>
-                        <option>Botanical Facial Sculpt &amp; Cryo Quartz (60 min)</option>
+                    <div className="grid gap-2 sm:grid-cols-3 text-xs">
+                      <select
+                        value={srvCategory}
+                        onChange={(e) => {
+                          const cat = e.target.value as 'spa' | 'event' | 'meeting_room';
+                          setSrvCategory(cat);
+                          if (cat === 'spa') {
+                            setSpaName('Shea & Neroli Deep Restorative Ritual (90 min)');
+                            setSrvResource('Soraia Mendes');
+                          } else if (cat === 'meeting_room') {
+                            setSpaName('Bourdillon Boardroom Private Executive Day');
+                            setSrvResource('Bourdillon Boardroom I');
+                          } else {
+                            setSpaName('The Pavilion Candlelit Reception');
+                            setSrvResource('Aurelia Ballroom');
+                          }
+                        }}
+                        className="rounded-control border border-border bg-surface px-2.5 py-2"
+                      >
+                        <option value="spa">Botanical Spa Ritual</option>
+                        <option value="meeting_room">Private Boardroom</option>
+                        <option value="event">Salon / Event Gathering</option>
                       </select>
-                      <input type="date" value={spaDate} onChange={(e) => setSpaDate(e.target.value)} className="rounded-control border border-border bg-surface px-2.5 py-2 text-xs" />
+                      <input value={spaName} onChange={(e) => setSpaName(e.target.value)} className="rounded-control border border-border bg-surface px-2.5 py-2 sm:col-span-2" />
                     </div>
-                    <div className="flex items-center gap-3">
-                      <input type="time" value={spaTime} onChange={(e) => setSpaTime(e.target.value)} className="rounded-control border border-border bg-surface px-2.5 py-2 text-xs" />
+                    <div className="grid gap-2 sm:grid-cols-4 text-xs">
+                      <input type="date" value={spaDate} onChange={(e) => setSpaDate(e.target.value)} className="rounded-control border border-border bg-surface px-2.5 py-2" />
+                      <input type="time" value={spaTime} onChange={(e) => setSpaTime(e.target.value)} className="rounded-control border border-border bg-surface px-2.5 py-2" />
+                      <select value={srvResource} onChange={(e) => setSrvResource(e.target.value)} className="rounded-control border border-border bg-surface px-2.5 py-2">
+                        <option>Soraia Mendes</option>
+                        <option>Amara Diallo</option>
+                        <option>Bourdillon Boardroom I</option>
+                        <option>Aurelia Ballroom</option>
+                      </select>
+                      <select value={srvChargeMethod} onChange={(e) => setSrvChargeMethod(e.target.value as typeof srvChargeMethod)} className="rounded-control border border-border bg-surface px-2.5 py-2">
+                        <option value="room_folio">Post to Suite Folio</option>
+                        <option value="card_online">Cashless Card Deposit</option>
+                        <option value="bank_transfer">Bank Transfer Deposit</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-xs">
+                      {srvChargeMethod !== 'room_folio' && (
+                        <input
+                          type="number"
+                          value={srvDeposit}
+                          onChange={(e) => setSrvDeposit(e.target.value)}
+                          placeholder="Deposit (NGN)"
+                          className="w-36 rounded-control border border-border bg-surface px-2.5 py-2 font-mono"
+                        />
+                      )}
                       <Button size="sm" onClick={() => bookSpa.mutate()} loading={bookSpa.isPending}>
-                        Reserve &amp; Charge to Folio
+                        Confirm Reservation
                       </Button>
                     </div>
                     {activeStay.service_bookings.map((sb) => (
@@ -480,17 +577,32 @@ export function GuestPortalPage() {
 
                   {/* Concierge Chat */}
                   <Card className="p-5 space-y-3">
-                    <h3 className="flex items-center gap-2 font-serif text-xl font-medium text-ink">
-                      <MessageSquare className="h-4 w-4 text-champagne" aria-hidden="true" />
-                      <span>Concierge Desk</span>
-                    </h3>
+                    <div className="flex items-center justify-between">
+                      <h3 className="flex items-center gap-2 font-serif text-xl font-medium text-ink">
+                        <MessageSquare className="h-4 w-4 text-champagne" aria-hidden="true" />
+                        <span>{t(locale, 'conciergeDesk')}</span>
+                      </h3>
+                      <div className="flex items-center gap-2">
+                        <Badge tone="success">{t(locale, 'liveStatus')}</Badge>
+                        {activeStay.concierge_messages.some((m) => m.sender_role === 'staff' && !m.read_at) && (
+                          <Button size="sm" variant="ghost" onClick={() => markRead.mutate()}>
+                            Mark Read
+                          </Button>
+                        )}
+                      </div>
+                    </div>
                     <div className="max-h-48 space-y-2 overflow-y-auto rounded-control bg-surface p-3">
                       {activeStay.concierge_messages.length === 0 ? (
                         <p className="text-xs text-ink-muted">Write directly to our Bourdillon concierge desk.</p>
                       ) : (
                         activeStay.concierge_messages.map((m) => (
                           <div key={m.uuid} className={`rounded-control p-2.5 text-xs ${m.sender_role === 'guest' ? 'bg-forest/10 ml-6' : 'bg-surface-subtle mr-6'}`}>
-                            <div className="font-semibold text-ink">{m.sender_role === 'guest' ? 'You' : m.sender?.name || 'Concierge'}</div>
+                            <div className="flex items-center justify-between">
+                              <span className="font-semibold text-ink">{m.sender_role === 'guest' ? 'You' : m.sender?.name || 'Concierge'}</span>
+                              {m.sender_role === 'guest' && (
+                                <span className="text-[10px] text-ink-muted">{m.read_at ? 'Seen by Concierge' : 'Delivered'}</span>
+                              )}
+                            </div>
                             <p className="mt-0.5 text-ink-secondary">{m.body}</p>
                           </div>
                         ))

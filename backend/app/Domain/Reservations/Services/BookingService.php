@@ -13,7 +13,9 @@ use App\Domain\Reservations\Models\Room;
 use App\Domain\Reservations\Models\RoomType;
 use App\Domain\Shared\Services\AuditService;
 use App\Domain\Shared\Services\NotificationService;
+use App\Domain\Shared\Support\HotelConfig;
 use App\Events\RoomStatusUpdated;
+use App\Jobs\SendGuestCommunicationJob;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -117,8 +119,8 @@ class BookingService
             }
 
             $roomSubtotal = $pricing['room_subtotal'] * $requestedRooms;
-            $taxRate = (float) config('hotel.tax_rate', 0.075);
-            $serviceRate = (float) config('hotel.service_charge_rate', 0.10);
+            $taxRate = HotelConfig::taxRate();
+            $serviceRate = HotelConfig::serviceChargeRate();
             $chargeableSubtotal = $roomSubtotal + $extrasSubtotal;
             $taxAmount = round($chargeableSubtotal * $taxRate, 2);
             $serviceAmount = round($chargeableSubtotal * $serviceRate, 2);
@@ -229,6 +231,18 @@ class BookingService
                 '/staff/front-desk'
             );
 
+            SendGuestCommunicationJob::dispatch(
+                $guest->user_id,
+                'booking_confirmation',
+                $guest->email,
+                $guest->phone,
+                "Reservation Confirmed — {$booking->reference}",
+                "Dear {$guest->first_name},\n\nYour reservation {$booking->reference} at ".HotelConfig::propertyName()." ({$roomType->name}, {$checkIn->format('M j')} to {$checkOut->format('M j, Y')}) is recorded.\nTotal due: {$booking->currency} ".number_format((float) $booking->total_amount, 2).'.',
+                HotelConfig::propertyName().": Booking {$booking->reference} confirmed for {$checkIn->format('d M')}-{$checkOut->format('d M')}.",
+                'View Your Stay',
+                url("/guest/stays/{$booking->uuid}")
+            );
+
             return $booking->load(['guest', 'ratePlan', 'bookingRooms.roomType', 'bookingRooms.room', 'primaryFolio.items']);
         });
     }
@@ -237,12 +251,17 @@ class BookingService
     {
         return DB::transaction(function () use ($booking, $payload, $actor) {
             $guest = $booking->guest;
-            $guest->update([
+            $guestUpdates = [
                 'id_type' => $payload['id_type'] ?? $guest->id_type,
                 'id_number_encrypted' => $payload['id_number'] ?? $guest->id_number_encrypted,
                 'nationality' => $payload['nationality'] ?? $guest->nationality,
                 'preferences' => array_merge($guest->preferences ?? [], $payload['preferences'] ?? []),
-            ]);
+            ];
+            if (! empty($payload['id_document_path'])) {
+                $guestUpdates['id_document_path'] = $payload['id_document_path'];
+                $guestUpdates['id_document_uploaded_at'] = now();
+            }
+            $guest->update($guestUpdates);
 
             $booking->update([
                 'arrival_time' => $payload['arrival_time'] ?? $booking->arrival_time,
@@ -254,7 +273,7 @@ class BookingService
                 'update',
                 $booking,
                 ['digital_check_in_completed_at' => null],
-                ['digital_check_in_completed_at' => $booking->digital_check_in_completed_at?->toIso8601String()],
+                ['digital_check_in_completed_at' => $booking->digital_check_in_completed_at?->toIso8601String(), 'id_document_uploaded' => ! empty($guestUpdates['id_document_path'])],
                 'Guest completed digital pre-arrival check-in',
                 $actor?->id
             );
@@ -265,6 +284,18 @@ class BookingService
                 "Digital Check-In Ready: {$booking->reference}",
                 "{$guest->full_name} completed pre-arrival ID & preferences (ETA: {$booking->arrival_time}).",
                 '/staff/front-desk'
+            );
+
+            SendGuestCommunicationJob::dispatch(
+                $guest->user_id,
+                'pre_arrival',
+                $guest->email,
+                $guest->phone,
+                "Pre-Arrival Verified — {$booking->reference}",
+                "Dear {$guest->first_name},\n\nYour digital check-in for {$booking->reference} (ETA {$booking->arrival_time}) is verified. Our Bourdillon front desk team awaits your arrival.",
+                HotelConfig::propertyName().": Pre-arrival verified for {$booking->reference} (ETA {$booking->arrival_time}).",
+                'Open Digital Sanctuary',
+                url("/guest/stays/{$booking->uuid}")
             );
 
             return $booking->fresh(['guest', 'bookingRooms.roomType', 'bookingRooms.room', 'primaryFolio']);

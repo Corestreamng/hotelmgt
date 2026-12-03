@@ -15,6 +15,7 @@ use App\Domain\Housekeeping\Models\HousekeepingTask;
 use App\Domain\Housekeeping\Models\InventoryItem;
 use App\Domain\Housekeeping\Models\MaintenanceTicket;
 use App\Domain\Housekeeping\Models\PurchaseOrder;
+use App\Domain\Housekeeping\Models\Supplier;
 use App\Domain\Reservations\Models\Booking;
 use App\Domain\Reservations\Models\BookingRoom;
 use App\Domain\Reservations\Models\ConciergeMessage;
@@ -1004,6 +1005,24 @@ class HotelDataSeeder extends Seeder
             'expected_date' => now()->addDays(4)->toDateString(),
         ]);
 
+        // 11b. Seed Suppliers
+        foreach ([
+            ['Frette Hospitality Atelier', 'linen', 'Chiara Bellini', 'orders@frette-atelier.example', '+234 800 111 0401', 'Net 30 Cashless Bank Transfer'],
+            ['Lagos Botanical Apothecary', 'spa', 'Adaobi Osei', 'supply@botanical.example', '+234 800 111 0402', 'Net 15 Cashless Bank Transfer'],
+            ['Coteaux Cellars Import', 'f_and_b', 'Henri Laurent', 'cellar@coteaux.example', '+234 800 111 0403', 'Net 30 Cashless Bank Transfer'],
+            ['IK Engineering Spares', 'maintenance', 'Dapo Balogun', 'parts@ikspares.example', '+234 800 111 0404', 'Net 15 Cashless Bank Transfer'],
+        ] as [$sName, $sCat, $sContact, $sEmail, $sPhone, $sTerms]) {
+            Supplier::create([
+                'name' => $sName,
+                'category' => $sCat,
+                'contact_name' => $sContact,
+                'email' => $sEmail,
+                'phone' => $sPhone,
+                'payment_terms' => $sTerms,
+                'is_active' => true,
+            ]);
+        }
+
         // 12. Staff Shifts
         foreach (['front_desk', 'housekeeping', 'restaurant', 'maintenance'] as $idx => $roleKey) {
             StaffShift::create([
@@ -1043,14 +1062,18 @@ class HotelDataSeeder extends Seeder
 
         // 14. Settings
         $settings = [
-            ['hotel.name', 'general', ['value' => 'Maison Aurelia'], true],
-            ['hotel.tagline', 'general', ['value' => 'Quiet Luxury on Bourdillon Crescent'], true],
-            ['hotel.address', 'general', ['value' => '14 Bourdillon Crescent, Ikoyi, Lagos'], true],
+            ['hotel.name', 'general', ['value' => config('hotel.property.name', 'Maison Aurelia')], true],
+            ['hotel.tagline', 'general', ['value' => config('hotel.property.tagline', 'Quiet Luxury on Bourdillon Crescent')], true],
+            ['hotel.address', 'general', ['value' => config('hotel.property.address', '14 Bourdillon Crescent, Ikoyi, Lagos')], true],
+            ['hotel.contact_phone', 'general', ['value' => config('hotel.property.phone', '+234 800 287 3542')], true],
+            ['hotel.contact_email', 'general', ['value' => config('hotel.property.email', 'concierge@maisonaurelia.com')], true],
             ['hotel.currency', 'finance', ['value' => 'NGN', 'supported' => ['NGN', 'USD', 'EUR', 'GBP']], true],
+            ['hotel.fx_rates', 'finance', ['NGN' => 1, 'USD' => 1580, 'EUR' => 1710, 'GBP' => 2010], true],
             ['hotel.tax_rate', 'finance', ['value' => 7.5], true],
             ['hotel.service_charge_rate', 'finance', ['value' => 10.0], true],
             ['hotel.cashless_only', 'finance', ['value' => true], true],
             ['hotel.default_gateway', 'payments', ['value' => 'monnify', 'enabled' => ['monnify', 'paystack', 'flutterwave']], false],
+            ['hotel.integration_keys', 'integrations', ['default_gateway' => 'monnify', 'sms_driver' => 'log', 'termii_sender_id' => 'Aurelia', 'channel_manager_property_id' => 'AUR-IKOYI-01'], false],
             ['hotel.session_timeout_minutes', 'security', ['value' => 30], false],
             ['hotel.channel_managers', 'integrations', ['booking_com' => 'mock_connected', 'expedia' => 'mock_connected'], false],
         ];

@@ -30,6 +30,15 @@ interface ManagementDto {
     approvals: Array<{ uuid: string; action: string; reason: string; created_at: string; user?: { name: string } }>;
   };
   staff_performance: Array<{ staff: string; department: string; shifts: number; avg_score: number }>;
+  reviews?: Array<{
+    uuid: string;
+    overall_rating: number;
+    comment: string | null;
+    staff_response: string | null;
+    is_published: boolean;
+    guest?: { first_name: string; last_name: string; vip_tier: string };
+    booking?: { reference: string };
+  }>;
   night_audits: Array<{
     uuid: string;
     audit_date: string;
@@ -64,6 +73,8 @@ export function ManagementDashboardPage() {
   const [posSettled, setPosSettled] = useState('3000000');
   const [txSettled, setTxSettled] = useState('0');
   const [manualReasons, setManualReasons] = useState<Record<string, string>>({});
+  const [reportType, setReportType] = useState<'all' | 'occupancy' | 'outlets' | 'methods' | 'cashiers' | 'refunds_voids' | 'outstanding'>('all');
+  const [reviewReplies, setReviewReplies] = useState<Record<string, string>>({});
 
   const { data, isLoading } = useQuery({
     queryKey: ['management-dashboard'],
@@ -106,6 +117,18 @@ export function ManagementDashboardPage() {
     },
   });
 
+  const moderateReview = useMutation({
+    mutationFn: ({ uuid, is_published, staff_response }: { uuid: string; is_published?: boolean; staff_response?: string }) =>
+      apiRequest(`/management/reviews/${uuid}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ ...(is_published !== undefined ? { is_published } : {}), ...(staff_response !== undefined ? { staff_response } : {}) }),
+      }),
+    onSuccess: () => {
+      setBanner('Review moderation status updated.');
+      qc.invalidateQueries({ queryKey: ['management-dashboard'] });
+    },
+  });
+
   return (
     <PortalLayout portalTitle="Management & Finance" defaultDark>
       <div className="space-y-6">
@@ -115,12 +138,26 @@ export function ManagementDashboardPage() {
             <p className="text-xs text-ink-muted">Occupancy, ADR, RevPAR, cashless settlement reconciliation, and night audit.</p>
           </div>
           {hasPermission('reports.export') && (
-            <div className="flex gap-2">
-              <Button size="sm" variant="outline" onClick={() => apiDownload('/management/exports/csv', 'aurelia-financial-report.csv')}>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Select management report export scope"
+                value={reportType}
+                onChange={(e) => setReportType(e.target.value as typeof reportType)}
+                className="rounded-control border border-border bg-surface px-2.5 py-1.5 text-xs"
+              >
+                <option value="all">Full Executive Pack (All 8 Reports)</option>
+                <option value="occupancy">Occupancy, ADR &amp; RevPAR</option>
+                <option value="outlets">Revenue by Outlet</option>
+                <option value="methods">Payments by Method</option>
+                <option value="cashiers">Cashier Summary</option>
+                <option value="refunds_voids">Refunds &amp; Voids</option>
+                <option value="outstanding">Outstanding Balances</option>
+              </select>
+              <Button size="sm" variant="outline" onClick={() => apiDownload(`/management/exports/excel?report_type=${reportType}`, `aurelia-${reportType}-report.xlsx`)}>
                 <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
-                <span>Export CSV</span>
+                <span>Export Excel (.xlsx)</span>
               </Button>
-              <Button size="sm" variant="secondary" onClick={() => apiDownload('/management/exports/pdf', 'aurelia-executive-report.pdf')}>
+              <Button size="sm" variant="secondary" onClick={() => apiDownload(`/management/exports/pdf?report_type=${reportType}`, `aurelia-${reportType}-report.pdf`)}>
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span>Export PDF</span>
               </Button>
@@ -324,6 +361,40 @@ export function ManagementDashboardPage() {
                 </div>
               </Card>
             </div>
+
+            {/* Guest Review Moderation */}
+            {(data.reviews ?? []).length > 0 && (
+              <Card className="p-5 space-y-3">
+                <h2 className="font-serif text-2xl font-medium text-ink">Guest Survey &amp; Review Moderation</h2>
+                <div className="space-y-3 text-xs">
+                  {(data.reviews ?? []).map((rv) => (
+                    <div key={rv.uuid} className="rounded-control border border-border bg-surface p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="font-semibold text-ink">{rv.guest?.first_name} {rv.guest?.last_name}</span>
+                          <span className="ml-2 font-mono text-champagne">{rv.overall_rating}/5 ★ · {rv.booking?.reference}</span>
+                        </div>
+                        <Button size="sm" variant={rv.is_published ? 'secondary' : 'outline'} onClick={() => moderateReview.mutate({ uuid: rv.uuid, is_published: !rv.is_published })}>
+                          {rv.is_published ? 'Published (Hide)' : 'Hidden (Publish)'}
+                        </Button>
+                      </div>
+                      {rv.comment && <p className="text-ink-secondary">“{rv.comment}”</p>}
+                      <div className="flex gap-2">
+                        <input
+                          value={reviewReplies[rv.uuid] ?? rv.staff_response ?? ''}
+                          onChange={(e) => setReviewReplies((p) => ({ ...p, [rv.uuid]: e.target.value }))}
+                          placeholder="Management public response..."
+                          className="flex-1 rounded border border-border bg-surface-elevated px-2.5 py-1.5"
+                        />
+                        <Button size="sm" variant="outline" onClick={() => moderateReview.mutate({ uuid: rv.uuid, staff_response: reviewReplies[rv.uuid] ?? rv.staff_response ?? '' })}>
+                          Publish Reply
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
           </>
         )}
       </div>
