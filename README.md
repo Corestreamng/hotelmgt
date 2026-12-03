@@ -6,7 +6,7 @@ A unified, strictly cashless luxury hospitality platform built with **Laravel 11
 
 - `/backend` — Laravel 11 REST API (`/api/v1`), domain-organized under `app/Domain/` (`Reservations`, `Billing`, `Housekeeping`, `Dining`, `Staff`, `Shared`), Spatie RBAC (`guest`, `front_desk`, `housekeeping`, `restaurant`, `maintenance`, `accountant`, `manager`, `admin`), Sanctum token auth, TOTP 2FA, immutable audit trail, and Scramble OpenAPI documentation (`/docs/api`).
 - `/frontend` — React 18 + TypeScript + Vite + TanStack Query + Framer Motion + Lucide icons (`site`, `guest`, `staff`, `management`, `admin`, and shared editorial UI kit with warm ivory/stone/forest/champagne tokens and dark mode for staff workspaces).
-- `docker-compose.yml` — MySQL 8.0, Redis 7, MinIO (S3), Mailpit, Laravel API, Reverb WebSockets, Queue worker, and Vite dev server.
+- `docker-compose.yml` — MySQL 8.0, Redis 7, SeaweedFS (S3), Mailpit, Laravel API, Reverb WebSockets, Queue worker, and Vite dev server.
 
 ## Five-Command Setup (Docker)
 
@@ -23,7 +23,7 @@ Once running:
 - API v1 & OpenAPI Docs: `http://localhost:8100/docs/api`
 - Reverb WebSocket Server: `ws://localhost:8180`
 - Mailpit Inbox: `http://localhost:8125`
-- MinIO S3 Console: `http://localhost:9001`
+- S3 Storage Endpoint (SeaweedFS): `http://localhost:9000` (Master UI: `http://localhost:9333`)
 
 ## Demo Accounts (Password: `Password123!`)
 
