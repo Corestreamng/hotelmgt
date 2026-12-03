@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1600" viewBox="0 0 1200 1600">
+      <defs>
+        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#183028"/>
+          <stop offset="100%" stop-color="#2d4c41"/>
+        </linearGradient>
+      </defs>
+      <rect width="1200" height="1600" fill="url(#g)"/>
+      <rect x="48" y="96" width="1104" height="1408" fill="none" stroke="#b08d57" stroke-opacity="0.38" stroke-width="2"/>
+      <path d="M 456 1360 L 456 672 A 144 144 0 0 1 744 672 L 744 1360" fill="none" stroke="#b08d57" stroke-opacity="0.45" stroke-width="2"/>
+      <line x1="180" y1="1360" x2="1020" y2="1360" stroke="#b08d57" stroke-opacity="0.35" stroke-width="1.5"/>
+      <text x="600" y="768" text-anchor="middle" font-family="Georgia, serif" font-size="67" letter-spacing="4" fill="#efeae0" opacity="0.92">Travertine Staircase</text>
+      <text x="600" y="880" text-anchor="middle" font-family="sans-serif" font-size="29" letter-spacing="5" fill="#b08d57" opacity="0.9">MAISON AURELIA · IKOYI</text>
+    </svg>

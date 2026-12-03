@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1200" viewBox="0 0 2400 1200">
+      <defs>
+        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#2b2620"/>
+          <stop offset="100%" stop-color="#464038"/>
+        </linearGradient>
+      </defs>
+      <rect width="2400" height="1200" fill="url(#g)"/>
+      <rect x="96" y="72" width="2208" height="1056" fill="none" stroke="#b08d57" stroke-opacity="0.38" stroke-width="2"/>
+      <path d="M 912 1020 L 912 504 A 288 288 0 0 1 1488 504 L 1488 1020" fill="none" stroke="#b08d57" stroke-opacity="0.45" stroke-width="2"/>
+      <line x1="360" y1="1020" x2="2040" y2="1020" stroke="#b08d57" stroke-opacity="0.35" stroke-width="1.5"/>
+      <text x="1200" y="576" text-anchor="middle" font-family="Georgia, serif" font-size="50" letter-spacing="4" fill="#f7f4ee" opacity="0.92">Lagoon Terrace Residences</text>
+      <text x="1200" y="660" text-anchor="middle" font-family="sans-serif" font-size="22" letter-spacing="5" fill="#b08d57" opacity="0.9">MAISON AURELIA · IKOYI</text>
+    </svg>

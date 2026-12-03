@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300">
+      <defs>
+        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#183028"/>
+          <stop offset="100%" stop-color="#10211b"/>
+        </linearGradient>
+      </defs>
+      <rect width="1200" height="300" fill="url(#g)"/>
+      <rect x="48" y="18" width="1104" height="264" fill="none" stroke="#b08d57" stroke-opacity="0.38" stroke-width="2"/>
+      <path d="M 456 255 L 456 126 A 144 144 0 0 1 744 126 L 744 255" fill="none" stroke="#b08d57" stroke-opacity="0.45" stroke-width="2"/>
+      <line x1="180" y1="255" x2="1020" y2="255" stroke="#b08d57" stroke-opacity="0.35" stroke-width="1.5"/>
+      <text x="600" y="144" text-anchor="middle" font-family="Georgia, serif" font-size="20" letter-spacing="4" fill="#f7f4ee" opacity="0.92">Maison Aurelia · Official Folio</text>
+      <text x="600" y="165" text-anchor="middle" font-family="sans-serif" font-size="12" letter-spacing="5" fill="#b08d57" opacity="0.9">MAISON AURELIA · IKOYI</text>
+    </svg>

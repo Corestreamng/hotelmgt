@@ -1,0 +1,16 @@
+.DS_Store
+backend/.env
+backend/vendor/
+backend/database/database.sqlite
+backend/storage/*.key
+backend/storage/logs/*.log
+backend/storage/app/public/*
+backend/storage/app/private/*
+backend/storage/framework/cache/*
+backend/storage/framework/sessions/*
+backend/storage/framework/views/*
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+playwright-report/
+test-results/

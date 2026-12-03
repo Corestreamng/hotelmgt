@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+      <defs>
+        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#f7f4ee"/>
+          <stop offset="100%" stop-color="#efeae0"/>
+        </linearGradient>
+      </defs>
+      <rect width="800" height="600" fill="url(#g)"/>
+      <rect x="32" y="36" width="736" height="528" fill="none" stroke="#b08d57" stroke-opacity="0.38" stroke-width="2"/>
+      <path d="M 304 510 L 304 252 A 96 96 0 0 1 496 252 L 496 510" fill="none" stroke="#b08d57" stroke-opacity="0.45" stroke-width="2"/>
+      <line x1="120" y1="510" x2="680" y2="510" stroke="#b08d57" stroke-opacity="0.35" stroke-width="1.5"/>
+      <text x="400" y="288" text-anchor="middle" font-family="Georgia, serif" font-size="25" letter-spacing="4" fill="#183028" opacity="0.92">No Stays Scheduled</text>
+      <text x="400" y="330" text-anchor="middle" font-family="sans-serif" font-size="12" letter-spacing="5" fill="#b08d57" opacity="0.9">MAISON AURELIA · IKOYI</text>
+    </svg>

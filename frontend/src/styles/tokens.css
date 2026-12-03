@@ -1,0 +1,73 @@
+/* Design tokens for Maison Aurelia — Warm Ivory, Stone, Deep Forest & Champagne Brass */
+:root {
+  color-scheme: light dark;
+
+  --color-ivory: #f7f4ee;
+  --color-stone-50: #f9f7f3;
+  --color-stone-100: #efeae0;
+  --color-stone-200: #e2dacb;
+  --color-stone-300: #ccc1ad;
+  --color-stone-500: #787064;
+  --color-stone-700: #464038;
+  --color-stone-800: #292520;
+  --color-stone-900: #171512;
+
+  --color-forest: #183028;
+  --color-forest-deep: #10211b;
+  --color-forest-muted: #2d4c41;
+
+  --color-champagne: #b08d57;
+  --color-champagne-soft: #d9c5a0;
+  --color-champagne-deep: #856638;
+
+  /* Light defaults */
+  --surface-primary: #f7f4ee;
+  --surface-elevated: #fdfcf9;
+  --surface-subtle: #efeae0;
+  --surface-inset: #e8e1d4;
+
+  --ink-primary: #1a1815;
+  --ink-secondary: #4a453d;
+  --ink-muted: #6d6559;
+  --ink-inverse: #f7f4ee;
+
+  --border-subtle: #ded6c7;
+  --border-strong: #b9ae9b;
+
+  --status-success: #256145;
+  --status-warning: #9a6715;
+  --status-danger: #9a2f2f;
+  --status-info: #2d5566;
+
+  --radius-card: 4px;
+  --radius-control: 3px;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --surface-primary: #111312;
+  --surface-elevated: #181b19;
+  --surface-subtle: #202421;
+  --surface-inset: #141715;
+
+  --ink-primary: #f2ede4;
+  --ink-secondary: #c9c1b4;
+  --ink-muted: #989084;
+  --ink-inverse: #f7f4ee;
+
+  --border-subtle: #2c312d;
+  --border-strong: #454d47;
+
+  --status-success: #52a67d;
+  --status-warning: #d49b38;
+  --status-danger: #df6b6b;
+  --status-info: #6ea4ba;
+}
+
+@media (forced-colors: active) {
+  :root {
+    --border-subtle: ButtonBorder;
+    --border-strong: CanvasText;
+  }
+}

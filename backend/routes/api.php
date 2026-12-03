@@ -1,0 +1,145 @@
+<?php
+
+use App\Http\Controllers\Api\V1\AdminController;
+use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\BillingController;
+use App\Http\Controllers\Api\V1\FrontDeskController;
+use App\Http\Controllers\Api\V1\GuestPortalController;
+use App\Http\Controllers\Api\V1\ManagementController;
+use App\Http\Controllers\Api\V1\OperationsController;
+use App\Http\Controllers\Api\V1\PublicHotelController;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('v1')->middleware('throttle:api')->group(function () {
+    // Public hotel showcase & direct online booking
+    Route::prefix('public')->group(function () {
+        Route::get('/overview', [PublicHotelController::class, 'overview']);
+        Route::get('/room-types', [PublicHotelController::class, 'roomTypes']);
+        Route::get('/availability', [PublicHotelController::class, 'availability']);
+        Route::post('/bookings', [PublicHotelController::class, 'createBooking']);
+        Route::post('/bookings/{uuid}/pay', [PublicHotelController::class, 'payBooking'])->middleware('throttle:payments');
+        Route::post('/bookings/lookup', [PublicHotelController::class, 'lookupBooking']);
+        Route::get('/bookings/{uuid}/calendar.ics', [PublicHotelController::class, 'downloadCalendarIcs']);
+        Route::get('/bookings/{bookingUuid}/receipts/{receiptUuid}/pdf', [PublicHotelController::class, 'downloadReceiptPdf']);
+    });
+
+    // Payment gateway webhooks
+    Route::post('/webhooks/payments/{driver}', [BillingController::class, 'webhook']);
+
+    // Authentication
+    Route::prefix('auth')->middleware('throttle:auth')->group(function () {
+        Route::post('/login', [AuthController::class, 'login']);
+        Route::post('/register', [AuthController::class, 'register']);
+    });
+
+    // Authenticated endpoints across portals
+    Route::middleware(['auth:sanctum', 'session.active'])->group(function () {
+        Route::prefix('auth')->group(function () {
+            Route::get('/me', [AuthController::class, 'me']);
+            Route::post('/logout', [AuthController::class, 'logout']);
+            Route::patch('/preferences', [AuthController::class, 'updatePreferences']);
+            Route::post('/2fa/setup', [AuthController::class, 'setupTwoFactor']);
+            Route::post('/2fa/confirm', [AuthController::class, 'confirmTwoFactor']);
+            Route::delete('/2fa', [AuthController::class, 'disableTwoFactor']);
+            Route::get('/gdpr/export', [AuthController::class, 'exportGdprData']);
+            Route::delete('/gdpr/account', [AuthController::class, 'deleteAccount']);
+        });
+
+        // Notifications centre
+        Route::get('/notifications', [OperationsController::class, 'notifications']);
+        Route::post('/notifications/{uuid}/read', [OperationsController::class, 'markNotificationRead']);
+
+        // Guest portal
+        Route::prefix('guest')->group(function () {
+            Route::get('/dashboard', [GuestPortalController::class, 'dashboard']);
+            Route::get('/stays/{uuid}', [GuestPortalController::class, 'showStay']);
+            Route::post('/stays/{uuid}/digital-checkin', [GuestPortalController::class, 'digitalCheckIn']);
+            Route::post('/stays/{uuid}/pay', [GuestPortalController::class, 'payFolio'])->middleware('throttle:payments');
+            Route::post('/stays/{uuid}/orders', [GuestPortalController::class, 'placeOrder']);
+            Route::post('/stays/{uuid}/services', [GuestPortalController::class, 'bookService']);
+            Route::post('/stays/{uuid}/housekeeping', [GuestPortalController::class, 'requestHousekeeping']);
+            Route::post('/stays/{uuid}/maintenance', [GuestPortalController::class, 'reportMaintenance']);
+            Route::post('/stays/{uuid}/concierge', [GuestPortalController::class, 'sendConciergeMessage']);
+            Route::post('/stays/{uuid}/review', [GuestPortalController::class, 'submitReview']);
+        });
+
+        // Staff global command palette search
+        Route::get('/staff/search', [FrontDeskController::class, 'commandSearch']);
+
+        // Front desk & reservations
+        Route::prefix('front-desk')->group(function () {
+            Route::get('/workspace', [FrontDeskController::class, 'workspace']);
+            Route::post('/walk-in', [FrontDeskController::class, 'createWalkIn']);
+            Route::post('/bookings/{uuid}/check-in', [FrontDeskController::class, 'checkIn']);
+            Route::post('/bookings/{uuid}/move-room', [FrontDeskController::class, 'moveRoom']);
+            Route::post('/bookings/{uuid}/extend', [FrontDeskController::class, 'extendStay']);
+            Route::post('/bookings/{uuid}/check-out', [FrontDeskController::class, 'checkOut']);
+            Route::post('/bookings/{uuid}/cancel', [FrontDeskController::class, 'cancel']);
+            Route::post('/bookings/{uuid}/no-show', [FrontDeskController::class, 'noShow']);
+            Route::post('/bookings/{uuid}/concierge', [FrontDeskController::class, 'replyConcierge']);
+            Route::get('/guests', [FrontDeskController::class, 'guests']);
+            Route::patch('/guests/{uuid}', [FrontDeskController::class, 'updateGuest']);
+        });
+
+        // Billing, folios, cashless payments & receipts
+        Route::prefix('billing')->group(function () {
+            Route::get('/folios/{uuid}', [BillingController::class, 'showFolio']);
+            Route::post('/folios/{uuid}/charges', [BillingController::class, 'addCharge']);
+            Route::post('/folios/{uuid}/discount', [BillingController::class, 'applyDiscount']);
+            Route::post('/folios/{uuid}/items/{itemUuid}/void', [BillingController::class, 'voidItem']);
+            Route::post('/folios/{uuid}/split', [BillingController::class, 'splitFolio']);
+            Route::post('/folios/{uuid}/pay', [BillingController::class, 'initiatePayment'])->middleware('throttle:payments');
+            Route::get('/transfers', [BillingController::class, 'pendingTransfers']);
+            Route::post('/payments/{uuid}/verify-transfer', [BillingController::class, 'verifyTransfer']);
+            Route::post('/payments/{uuid}/refund', [BillingController::class, 'refundPayment']);
+            Route::get('/receipts/{uuid}/pdf', [BillingController::class, 'downloadReceiptPdf']);
+        });
+
+        // Operations: housekeeping, maintenance, dining, spa/events, inventory, shifts
+        Route::prefix('operations')->group(function () {
+            Route::get('/housekeeping', [OperationsController::class, 'housekeepingBoard']);
+            Route::post('/housekeeping', [OperationsController::class, 'createHousekeepingTask']);
+            Route::patch('/housekeeping/{uuid}', [OperationsController::class, 'updateHousekeepingTask']);
+            Route::patch('/rooms/{uuid}/status', [OperationsController::class, 'updateRoomStatus']);
+
+            Route::get('/maintenance', [OperationsController::class, 'maintenanceTickets']);
+            Route::post('/maintenance', [OperationsController::class, 'createMaintenanceTicket']);
+            Route::patch('/maintenance/{uuid}', [OperationsController::class, 'updateMaintenanceTicket']);
+
+            Route::get('/dining', [OperationsController::class, 'restaurantQueue']);
+            Route::post('/dining/orders', [OperationsController::class, 'createOrder']);
+            Route::patch('/dining/orders/{uuid}/status', [OperationsController::class, 'updateOrderStatus']);
+
+            Route::get('/services', [OperationsController::class, 'serviceBookings']);
+            Route::post('/services', [OperationsController::class, 'createServiceBooking']);
+
+            Route::get('/inventory', [OperationsController::class, 'inventoryIndex']);
+            Route::post('/inventory/{uuid}/adjust', [OperationsController::class, 'adjustInventory']);
+            Route::post('/purchase-orders', [OperationsController::class, 'createPurchaseOrder']);
+            Route::post('/purchase-orders/{uuid}/receive', [OperationsController::class, 'receivePurchaseOrder']);
+
+            Route::get('/shifts', [OperationsController::class, 'shifts']);
+        });
+
+        // Management & finance
+        Route::prefix('management')->group(function () {
+            Route::get('/dashboard', [ManagementController::class, 'dashboard']);
+            Route::post('/night-audits', [ManagementController::class, 'runNightAudit']);
+            Route::get('/exports/csv', [ManagementController::class, 'exportCsv']);
+            Route::get('/exports/pdf', [ManagementController::class, 'exportPdf']);
+        });
+
+        // Admin console
+        Route::prefix('admin')->group(function () {
+            Route::get('/overview', [AdminController::class, 'overview']);
+            Route::post('/users', [AdminController::class, 'createUser']);
+            Route::patch('/users/{uuid}/role', [AdminController::class, 'updateUserRole']);
+            Route::patch('/rate-plans/{uuid}', [AdminController::class, 'updateRatePlan']);
+            Route::patch('/room-types/{uuid}/rate', [AdminController::class, 'updateRoomTypeRate']);
+            Route::patch('/menu-items/{uuid}', [AdminController::class, 'updateMenuItem']);
+            Route::put('/settings', [AdminController::class, 'updateSetting']);
+            Route::post('/backups', [AdminController::class, 'triggerBackup']);
+            Route::post('/channel-manager/sync', [AdminController::class, 'syncChannelManager']);
+        });
+    });
+});

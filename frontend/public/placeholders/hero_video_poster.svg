@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+      <defs>
+        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#183028"/>
+          <stop offset="100%" stop-color="#2d4c41"/>
+        </linearGradient>
+      </defs>
+      <rect width="1920" height="1080" fill="url(#g)"/>
+      <rect x="77" y="65" width="1766" height="950" fill="none" stroke="#b08d57" stroke-opacity="0.38" stroke-width="2"/>
+      <path d="M 730 918 L 730 454 A 230 230 0 0 1 1190 454 L 1190 918" fill="none" stroke="#b08d57" stroke-opacity="0.45" stroke-width="2"/>
+      <line x1="288" y1="918" x2="1632" y2="918" stroke="#b08d57" stroke-opacity="0.35" stroke-width="1.5"/>
+      <text x="960" y="518" text-anchor="middle" font-family="Georgia, serif" font-size="45" letter-spacing="4" fill="#efeae0" opacity="0.92">Limestone Arrival Atrium</text>
+      <text x="960" y="594" text-anchor="middle" font-family="sans-serif" font-size="19" letter-spacing="5" fill="#b08d57" opacity="0.9">MAISON AURELIA · IKOYI</text>
+    </svg>
