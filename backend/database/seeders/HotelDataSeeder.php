@@ -8,6 +8,9 @@ use App\Domain\Billing\Models\Folio;
 use App\Domain\Billing\Models\NightAudit;
 use App\Domain\Billing\Services\FolioService;
 use App\Domain\Billing\Services\PaymentService;
+use App\Domain\Cms\Models\CmsBlock;
+use App\Domain\Cms\Models\CmsCollection;
+use App\Domain\Cms\Models\CmsMediaAsset;
 use App\Domain\Dining\Models\MenuItem;
 use App\Domain\Dining\Models\Order;
 use App\Domain\Dining\Models\OrderItem;
@@ -1475,6 +1478,129 @@ class HotelDataSeeder extends Seeder
                 'eco_suites_count' => 14 + ($d % 4),
                 'carbon_offset_kg' => round((410 + ($d * 14)) * 0.42, 2),
                 'notes' => 'Automated BMS HVAC eco-standby active across unoccupied wings.',
+            ]);
+        }
+
+        // 14h. Hotel Editorial CMS Blocks, Collections & Media Library
+        $cmsBlocks = [
+            ['home', 'home_hero', '14 Bourdillon Crescent, Ikoyi, Lagos', 'Limestone calm, tailored to unhurried stays.', null, 'Twenty-four residences arranged around a private olive courtyard, wood-fired coastal dining, and a thermal botanical spa.', null, null, 'hero_home', null],
+            ['home', 'home_story', 'Architecture & Tempo', 'A house built for quiet mornings and long dinners.', null, 'Maison Aurelia trades grand hotel theatre for warm Ikoyi limestone, brushed bronze, and unhurried West African hospitality. Check-in happens on a linen sofa with hibiscus infusion; billing stays transparent and strictly cashless across every outlet.', 'Read our story', '/about', 'hero_video_poster', 'about_story'],
+            ['home', 'home_dining_split', 'Culinary & Cellar', 'The Veranda & Amber Cellar', null, 'Chef Laurent Moreau pairs line-caught Atlantic sea bass and heirloom grains with open-fire wood cooking and natural grower champagnes. Dine beneath the olive trees or summon white-linen service directly to your terrace.', 'Inspect seasonal menus', '/dining', 'dining_hero', 'restaurant_1'],
+            ['home', 'home_spa_split', 'Wellness', 'Aurelia Botanical Spa', null, 'Limestone thermal pools, private steam hammams, and unhurried West African shea and neroli body rituals curated by Spa Director Soraia Mendes.', 'View treatments & thermal suites', '/spa', 'spa_hero', 'spa_1'],
+            ['dining', 'dining_hero', 'Culinary & Cellar', 'The Veranda, Amber Bar & In-Suite Dining', null, 'Seasonal wood-fired tasting menus, botanical aperitifs, and 24-hour white-linen suite service.', null, null, 'dining_hero', null],
+            ['spa', 'spa_hero', 'Thermal & Botanical Wellness', 'Aurelia Botanical Spa', null, 'Private hydrotherapy chambers, cedar saunas, and restorative indigenous oil rituals.', null, null, 'spa_hero', null],
+            ['events', 'events_hero', 'Assemblies & Salons', 'The Pavilion & Boardrooms', null, 'Sunlit limestone salons, landscaped terrace receptions, and NDA-grade executive boardrooms.', null, null, 'events_hero', null],
+            ['offers', 'offers_hero', 'Seasonal Privileges', 'Offers & Packages', null, 'Curated extended stays, culinary pairings, and direct-booking member privileges.', null, null, 'offer_1', null],
+            ['about', 'about_story', 'Heritage Since 1968', 'Our Story & Leadership', null, 'Originally commissioned as a modernist private residence on Bourdillon Crescent in 1968, the property was restored in limestone, timber, and brushed bronze into a twenty-four room sanctuary dedicated to calm West African hospitality.', null, null, 'about_story', 'location_map_static'],
+        ];
+        foreach ($cmsBlocks as [$page, $key, $eye, $title, $sub, $body, $ctaLbl, $ctaUrl, $img1, $img2]) {
+            CmsBlock::create([
+                'page_slug' => $page,
+                'section_key' => $key,
+                'eyebrow' => $eye,
+                'title' => $title,
+                'subtitle' => $sub,
+                'body' => $body,
+                'cta_label' => $ctaLbl,
+                'cta_url' => $ctaUrl,
+                'image_key' => $img1,
+                'secondary_image_key' => $img2,
+                'is_published' => true,
+                'updated_by_user_id' => $users['admin']->id,
+            ]);
+        }
+
+        // Repeatable CMS Collections
+        $collections = [
+            // Offers
+            ['offer', 'offer-stay5', 'Extended Sanctuary (5+ Nights)', 'Long Stay Privilege', 'Length of Stay', '15% off flexible rates plus one complimentary chauffeured airport transfer.', null, '5+ Nights', null, 'STAY5', 'offer_1', 1],
+            ['offer', 'offer-aurelia15', 'Atelier Direct Privilege', 'Member Offer', 'Direct Web', '15% seasonal privilege when booking direct with privilege code AURELIA15.', null, 'Direct Web', null, 'AURELIA15', 'offer_2', 2],
+            ['offer', 'offer-hammam-weekend', 'Hammam & Lagoon Weekend', 'Wellness Escape', 'Spa & Stay', 'Includes 90-minute botanical ritual and morning artisanal breakfast tray.', null, '2+ Nights', null, 'BAR', 'offer_3', 3],
+
+            // Experiences
+            ['experience', 'exp-lagoon', 'Private Lagoon Charter', 'Ikoyi Waterfront', 'Charters', 'Dusk architectural boat charter across Lagos Lagoon with chilled champagne.', null, '2.5 Hours', 'Up to 6', null, 'experiences_1', 1],
+            ['experience', 'exp-chauffeur', 'Chauffeured Airport Arrival', 'VIP Aviation Wing', 'Transfers', 'Mercedes-Maybach S580 tarmac meet-and-greet with chilled hibiscus towels.', null, 'Door-to-Door', '3 Guests', null, 'experiences_2', 2],
+            ['experience', 'exp-gallery', 'Ikoyi Private Gallery Walk', 'Curated Arts', 'Culture', 'Private curator-led walk through Ikoyi collector studios and sculpture gardens.', null, '3 Hours', 'Private', null, 'experiences_3', 3],
+            ['experience', 'exp-garden', 'Chef Garden Tasting', 'The Veranda Kitchen', 'Culinary', 'Seven-course open-hearth tasting hosted at the herb conservatory table.', null, 'Evening', '2–8 Guests', null, 'experiences_4', 4],
+
+            // Spa Treatments
+            ['spa_treatment', 'spa-shea-neroli', 'Shea & Neroli Deep Restorative Ritual', 'Soraia Mendes', 'Body Ritual', 'Warm wildcrafted shea balm, neroli oil, basalt thermal stones.', 120000, '90 min', 'Garden Pavilion', 'Soraia Mendes', 'spa_1', 1],
+            ['spa_treatment', 'spa-hammam', 'Limestone Hammam & Black Soap Purification', 'Amara Diallo', 'Thermal', 'Private steam chamber, eucalyptus savon noir exfoliation, cool lagoon mist.', 95000, '75 min', 'Garden Pavilion', 'Amara Diallo', 'spa_2', 2],
+            ['spa_treatment', 'spa-facial', 'Botanical Facial Sculpt & Cryo Quartz', 'Kofi Mensah', 'Facial', 'Lymphatic sculptural massage with hibiscus peptide serum.', 88000, '60 min', 'Garden Pavilion', 'Kofi Mensah', 'spa_3', 3],
+            ['spa_treatment', 'spa-couples', 'Couples Thermal Pavilion Immersion', 'Soraia Mendes', 'Couples Suite', 'Private garden hydrotherapy suite with herbal tea ceremony.', 215000, '120 min', 'Private Suite', 'Soraia Mendes', 'spa_4', 4],
+
+            // Event Venues
+            ['event_venue', 'venue-pavilion', 'The Pavilion Ballroom', 'Acoustic Timber Reception Hall', 'ballroom', 'Vaulted timber architecture opening onto the private limestone courtyard.', 1850000, 'Full Day', 'Up to 180 seated · Acoustic timber ceiling', 'The Pavilion Ballroom', 'ballroom_1', 1],
+            ['event_venue', 'venue-garden-salon', 'Candlelit Garden Salon', 'Private Courtyard Banquet', 'ballroom', 'Intimate olive-garden reception room for gala dinners and private tastings.', 950000, 'Evening', 'Up to 70 seated · Courtyard doors', 'Limestone Courtyard Salon', 'ballroom_2', 2],
+            ['event_venue', 'venue-lagoon-terrace', 'Lagoon Cocktail Terrace', 'Open-Air Reception Deck', 'ballroom', 'Overlooking Lagos Lagoon for golden-hour receptions and acoustic quartets.', 1200000, 'Evening', 'Up to 120 standing · Sunset view', 'Lagoon Terrace', 'ballroom_3', 3],
+            ['event_venue', 'venue-boardroom-1', 'Bourdillon Boardroom I', 'Executive Summit Suite', 'meeting', 'Hand-rubbed walnut table, telepresence 4K display, dedicated pantry.', 450000, 'Full Day', '18 seats · Walnut table, dual 4K display, private pantry', 'Boardroom I', 'meeting_1', 4],
+            ['event_venue', 'venue-briefing-lounge', 'Private Screening & Briefing Lounge', 'Diplomatic Briefing Room', 'meeting', 'Sound-isolated acoustic linen walls with encrypted conferencing.', 520000, 'Full Day', '24 seats · Acoustic linen walls, integrated conferencing', 'Diplomatic Lounge', 'meeting_2', 5],
+
+            // Gallery Photos
+            ['gallery_photo', 'gal-01', 'Evening Courtyard Reflection Pool', 'Architecture', 'Courtyard', 'Limestone colonnade illuminated at twilight.', null, null, null, null, 'gallery_1', 1],
+            ['gallery_photo', 'gal-02', 'Aurelia Suite Salon', 'Residences', 'Suites', 'Hand-trowelled plaster walls and walnut joinery.', null, null, null, null, 'gallery_2', 2],
+            ['gallery_photo', 'gal-03', 'The Veranda Dining Room', 'Culinary', 'Dining', 'Candlelit marble tables beneath palms.', null, null, null, null, 'gallery_3', 3],
+            ['gallery_photo', 'gal-04', 'Thermal Bath Silence Hall', 'Wellness', 'Spa', 'Travertine reflection pool and cedar sauna.', null, null, null, null, 'gallery_4', 4],
+            ['gallery_photo', 'gal-05', 'Penthouse Skyline Salon', 'Residences', 'Penthouse', 'Fifth-floor private terrace salon.', null, null, null, null, 'gallery_5', 5],
+            ['gallery_photo', 'gal-06', 'Amber Cellar Onyx Bar', 'Culinary', 'Bar', 'Backlit onyx cellar counter.', null, null, null, null, 'gallery_6', 6],
+            ['gallery_photo', 'gal-07', 'Lagoon Terrace Canopy', 'Residences', 'Terrace', 'Morning light across the lagoon loggia.', null, null, null, null, 'gallery_7', 7],
+            ['gallery_photo', 'gal-08', 'The Pavilion Ballroom', 'Events', 'Gatherings', 'Vaulted timber doors bathed in afternoon light.', null, null, null, null, 'gallery_8', 8],
+            ['gallery_photo', 'gal-09', 'Atlantic Sea Bass & Saffron', 'Culinary', 'Chef Table', 'Line-caught coastal tasting plate.', null, null, null, null, 'gallery_9', 9],
+            ['gallery_photo', 'gal-10', 'Corner Garden Suite Bedroom', 'Residences', 'Suites', 'Dual-aspect views above Bourdillon Crescent.', null, null, null, null, 'gallery_10', 10],
+            ['gallery_photo', 'gal-11', 'Courtyard Deluxe King', 'Residences', 'Rooms', 'Egyptian 600TC linen overlooking the olive court.', null, null, null, null, 'gallery_11', 11],
+            ['gallery_photo', 'gal-12', 'Nocturne Courtyard Loggia', 'Architecture', 'Evening', 'Lantern reflections on calm water.', null, null, null, null, 'gallery_12', 12],
+
+            // Leadership Team
+            ['team_member', 'team-chidi', 'Chidi Nwosu', 'General Manager', 'Leadership', 'Two decades stewarding independent architectural properties across Lagos and London.', null, null, null, null, 'team_1', 1],
+            ['team_member', 'team-laurent', 'Laurent Moreau', 'Executive Chef', 'Culinary', 'Classical French wood-hearth cooking anchored in coastal West African harvests.', null, null, null, null, 'team_2', 2],
+            ['team_member', 'team-soraia', 'Soraia Mendes', 'Spa Director', 'Wellness', 'Botanical hydrotherapy and restorative indigenous bodywork specialist.', null, null, null, null, 'team_3', 3],
+            ['team_member', 'team-amara', 'Amara Okafor', 'Head of Guest Experience', 'Concierge', 'Anticipatory guest journey design, diplomatic protocol, and private aviation.', null, null, null, null, 'team_4', 4],
+        ];
+        foreach ($collections as [$type, $slug, $title, $sub, $cat, $desc, $price, $dur, $cap, $badge, $img, $order]) {
+            CmsCollection::create([
+                'collection_type' => $type,
+                'slug' => $slug,
+                'title' => $title,
+                'subtitle' => $sub,
+                'category_label' => $cat,
+                'description' => $desc,
+                'price' => $price,
+                'duration_label' => $dur,
+                'capacity_label' => $cap,
+                'badge_or_code' => $badge,
+                'image_key' => $img,
+                'sort_order' => $order,
+                'is_published' => true,
+                'updated_by_user_id' => $users['admin']->id,
+            ]);
+        }
+
+        // Seed CMS Media Library registry matching built-in assets
+        $mediaAssets = [
+            ['hero_home', 'Courtyard Twilight Reflection Pool', 'Maison Aurelia limestone courtyard and evening pool', 'hero', '/images/hero_home.jpg', 'image/jpeg', 1920, 1080],
+            ['room_deluxe_1', 'Courtyard Deluxe King Suite', 'Courtyard Deluxe King Suite interior', 'rooms', '/images/room_deluxe.jpg', 'image/jpeg', 1600, 1067],
+            ['room_terrace_1', 'Lagoon Terrace King', 'Lagoon Terrace King sleeping pavilion and loggia', 'rooms', '/images/room_terrace.jpg', 'image/jpeg', 1600, 1067],
+            ['room_suite_1', 'Ikoyi Conservatory Suite', 'Aurelia Suite living salon and dining library', 'rooms', '/images/room_suite.jpg', 'image/jpeg', 1600, 1067],
+            ['room_corner_1', 'Bourdillon Corner Suite', 'Corner Garden Suite dual-aspect travertine bedroom', 'rooms', '/images/room_corner.jpg', 'image/jpeg', 1600, 1067],
+            ['room_penthouse_1', 'Aurelia Penthouse Residence', 'The Penthouse Residence panoramic Ikoyi skyline salon', 'rooms', '/images/room_penthouse.jpg', 'image/jpeg', 1600, 1067],
+            ['dining_hero', 'The Veranda Dining Room', 'The Veranda dining room at twilight', 'dining', '/images/dining_veranda.jpg', 'image/jpeg', 1920, 1080],
+            ['restaurant_1', 'Atlantic Sea Bass Plating', 'Line-caught sea bass with saffron mousseline', 'dining', '/images/restaurant_1.jpg', 'image/jpeg', 1600, 1067],
+            ['bar_1', 'Amber Cellar & Bar', 'Amber Cellar & Bar backlit onyx counter', 'dining', '/images/amber_bar.jpg', 'image/jpeg', 1600, 1067],
+            ['spa_hero', 'Botanical Spa Thermal Pool', 'Aurelia Botanical Spa thermal reflection pool', 'spa', '/images/spa_hero.jpg', 'image/jpeg', 1920, 1080],
+            ['ballroom_1', 'The Pavilion Ballroom', 'The Pavilion Ballroom with vaulted timber ceiling', 'events', '/images/ballroom_1.jpg', 'image/jpeg', 1600, 1067],
+            ['location_map_static', 'Ikoyi Arrival & Location Map', '14 Bourdillon Crescent Ikoyi architectural location map', 'editorial', '/brand/location_map_static.svg', 'image/svg+xml', 1600, 900],
+        ];
+        foreach ($mediaAssets as [$mKey, $mTitle, $mAlt, $mCat, $mUrl, $mMime, $mW, $mH]) {
+            CmsMediaAsset::create([
+                'asset_key' => $mKey,
+                'title' => $mTitle,
+                'alt_text' => $mAlt,
+                'category' => $mCat,
+                'public_url' => $mUrl,
+                'mime_type' => $mMime,
+                'width' => $mW,
+                'height' => $mH,
+                'uploaded_by_user_id' => $users['admin']->id,
             ]);
         }
 

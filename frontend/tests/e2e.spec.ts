@@ -7,6 +7,7 @@ fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
 async function loginAs(page: Page, email: string, expectedPathPrefix: string) {
   await page.goto('/login');
+  await page.evaluate(() => localStorage.removeItem('aurelia_token'));
   await page.fill('input[type="email"]', email);
   await page.fill('input[type="password"]', 'Password123!');
   await page.click('button[type="submit"]');
@@ -191,6 +192,23 @@ test.describe.serial('Maison Aurelia E2E Journeys & Responsive Audit', () => {
     await expect(page.getByText(/Immutable Audit Trail/i)).toBeVisible();
   });
 
+  test('Journey 7: Website CMS Studio edits reflect live on public Offers page', async ({ page }) => {
+    await loginAs(page, 'manager@maisonaurelia.com', '/management');
+    await page.goto('/cms');
+    await expect(page.getByRole('heading', { name: /Manage every public story, offer, suite/i })).toBeVisible({ timeout: 10_000 });
+
+    await page.click('button:has-text("Offers, Spa, Venues & Gallery")');
+    await page.click('button:has-text("Add Collection Item")');
+    await page.fill('input[placeholder="e.g. Solstice Lagoon Sanctuary"]', 'Solstice Lagoon Escape');
+    await page.fill('input[placeholder="e.g. SOLSTICE15"]', 'SOLSTICE15');
+    await page.click('button:has-text("Publish Item")');
+    await expect(page.getByText(/New CMS collection item created and live on the website/i)).toBeVisible({ timeout: 10_000 });
+
+    await page.goto('/offers');
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByRole('heading', { name: 'Solstice Lagoon Escape' })).toBeVisible({ timeout: 10_000 });
+  });
+
   test('Responsive Viewport Audit & Screenshot Capture (375px, 768px, 1440px)', async ({ page }) => {
     const viewports: Array<{ name: string; width: number; height: number }> = [
       { name: '375px', width: 375, height: 812 },
@@ -216,19 +234,24 @@ test.describe.serial('Maison Aurelia E2E Journeys & Responsive Audit', () => {
       }
     }
 
-    // Authenticated portals
+    // Authenticated portals (reuse session when consecutive portals share the same role)
     const portals = [
       { key: 'dashboard', email: 'manager@maisonaurelia.com', path: '/dashboard' },
+      { key: 'management', email: 'manager@maisonaurelia.com', path: '/management' },
+      { key: 'cms', email: 'manager@maisonaurelia.com', path: '/cms' },
       { key: 'guest', email: 'guest@maisonaurelia.com', path: '/guest' },
       { key: 'front-desk', email: 'frontdesk@maisonaurelia.com', path: '/staff/front-desk' },
-      { key: 'management', email: 'manager@maisonaurelia.com', path: '/management' },
       { key: 'admin', email: 'admin@maisonaurelia.com', path: '/admin' },
     ];
 
+    let activeEmail = '';
     for (const portal of portals) {
-      await loginAs(page, portal.email, portal.path === '/dashboard' ? '/management' : portal.path);
-      if (portal.path === '/dashboard') {
-        await page.goto('/dashboard');
+      if (activeEmail !== portal.email) {
+        await loginAs(page, portal.email, portal.email === 'manager@maisonaurelia.com' ? '/management' : portal.path);
+        activeEmail = portal.email;
+      }
+      if (page.url() && !new URL(page.url()).pathname.startsWith(portal.path)) {
+        await page.goto(portal.path);
       }
       await page.waitForLoadState('networkidle');
       for (const vp of viewports) {

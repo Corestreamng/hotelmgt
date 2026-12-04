@@ -6,6 +6,7 @@ import {
   Building2,
   ClipboardCheck,
   ConciergeBell,
+  FilePenLine,
   LayoutDashboard,
   LogOut,
   LucideIcon,
@@ -122,6 +123,12 @@ export function PortalLayout({
       label: 'Management & Audit',
       icon: BarChart3,
       visible: hasPermission('reports.view'),
+    },
+    {
+      to: '/cms',
+      label: 'Website CMS',
+      icon: FilePenLine,
+      visible: hasPermission('cms.manage') || hasPermission('admin.settings'),
     },
     {
       to: '/admin',

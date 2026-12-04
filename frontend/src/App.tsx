@@ -21,6 +21,7 @@ const MaintenancePage = lazy(() => import('@/features/staff/MaintenancePage').th
 const OperationsHubPage = lazy(() => import('@/features/staff/OperationsHubPage').then((m) => ({ default: m.OperationsHubPage })));
 const ManagementDashboardPage = lazy(() => import('@/features/management/ManagementDashboardPage').then((m) => ({ default: m.ManagementDashboardPage })));
 const AdminConsolePage = lazy(() => import('@/features/admin/AdminConsolePage').then((m) => ({ default: m.AdminConsolePage })));
+const WebsiteCmsPage = lazy(() => import('@/features/admin/WebsiteCmsPage').then((m) => ({ default: m.WebsiteCmsPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -161,6 +162,14 @@ export default function App() {
                   element={
                     <ProtectedRoute permission="reports.view">
                       <ManagementDashboardPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/cms"
+                  element={
+                    <ProtectedRoute permission="cms.manage">
+                      <WebsiteCmsPage />
                     </ProtectedRoute>
                   }
                 />

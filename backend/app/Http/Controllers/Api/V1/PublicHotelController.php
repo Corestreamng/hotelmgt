@@ -7,6 +7,9 @@ use App\Domain\Billing\Models\Receipt;
 use App\Domain\Billing\Services\FolioService;
 use App\Domain\Billing\Services\PaymentService;
 use App\Domain\Billing\Services\ReceiptService;
+use App\Domain\Cms\Models\CmsBlock;
+use App\Domain\Cms\Models\CmsCollection;
+use App\Domain\Cms\Models\CmsMediaAsset;
 use App\Domain\Dining\Models\Outlet;
 use App\Domain\Dining\Services\SpaEventsService;
 use App\Domain\Reservations\Models\Booking;
@@ -26,6 +29,9 @@ use App\Http\Requests\PaymentInitiateRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PublicHotelController extends Controller
 {
@@ -54,6 +60,20 @@ class PublicHotelController extends Controller
             ->get();
         $ratePlans = RatePlan::where('is_active', true)->get(['id', 'code', 'name', 'description', 'type', 'discount_percent', 'min_nights', 'promo_code']);
 
+        $cmsBlocks = CmsBlock::where('is_published', true)->get()->keyBy('section_key');
+        $cmsCollections = CmsCollection::where('is_published', true)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get()
+            ->groupBy('collection_type');
+        $cmsMedia = CmsMediaAsset::all()->keyBy('asset_key')->map(fn ($m) => [
+            'src' => $m->public_url,
+            'alt' => $m->alt_text,
+            'width' => $m->width,
+            'height' => $m->height,
+            'category' => $m->category,
+        ]);
+
         return ApiResponse::success([
             'settings' => $settings,
             'room_types' => $roomTypes,
@@ -62,6 +82,22 @@ class PublicHotelController extends Controller
             'rate_plans' => $ratePlans,
             'extras_catalog' => BookingService::EXTRAS_CATALOG,
             'cashless_methods' => ['card_online', 'bank_transfer', 'gateway_link'],
+            'cms_blocks' => $cmsBlocks,
+            'cms_collections' => $cmsCollections,
+            'cms_media' => $cmsMedia,
+        ]);
+    }
+
+    public function streamMedia(string $uuid): StreamedResponse|BinaryFileResponse|JsonResponse
+    {
+        $asset = CmsMediaAsset::where('uuid', $uuid)->firstOrFail();
+        if (! $asset->file_path || ! Storage::disk('public')->exists($asset->file_path)) {
+            return ApiResponse::error('Media file not found in public storage.', 404);
+        }
+
+        return response()->file(Storage::disk('public')->path($asset->file_path), [
+            'Content-Type' => $asset->mime_type ?: 'image/jpeg',
+            'Cache-Control' => 'public, max-age=86400',
         ]);
     }
 

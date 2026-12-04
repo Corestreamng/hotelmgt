@@ -66,6 +66,7 @@ class RolePermissionSeeder extends Seeder
             'admin.settings',
             'admin.audit_logs',
             'admin.backups',
+            'cms.manage',
         ];
 
         foreach ($permissions as $permission) {
@@ -197,6 +198,7 @@ class RolePermissionSeeder extends Seeder
                 'staff.manage_shifts',
                 'admin.rates',
                 'admin.audit_logs',
+                'cms.manage',
             ],
             'admin' => $permissions,
         ];

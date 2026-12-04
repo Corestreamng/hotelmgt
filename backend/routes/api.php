@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AdminController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BillingController;
+use App\Http\Controllers\Api\V1\CmsController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\FrontDeskController;
 use App\Http\Controllers\Api\V1\GuestPortalController;
@@ -25,6 +26,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::post('/services', [PublicHotelController::class, 'bookPublicService']);
         Route::get('/bookings/{uuid}/calendar.ics', [PublicHotelController::class, 'downloadCalendarIcs']);
         Route::get('/bookings/{bookingUuid}/receipts/{receiptUuid}/pdf', [PublicHotelController::class, 'downloadReceiptPdf']);
+        Route::get('/media/{uuid}', [PublicHotelController::class, 'streamMedia']);
     });
 
     // Payment gateway webhooks
@@ -185,6 +187,18 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::post('/backups', [AdminController::class, 'triggerBackup']);
             Route::post('/channel-manager/sync', [AdminController::class, 'syncChannelManager']);
             Route::post('/properties', [AdminController::class, 'createProperty']);
+
+            Route::prefix('cms')->group(function () {
+                Route::get('/', [CmsController::class, 'index']);
+                Route::put('/blocks/{uuid}', [CmsController::class, 'updateBlock']);
+                Route::post('/collections', [CmsController::class, 'storeCollection']);
+                Route::put('/collections/{uuid}', [CmsController::class, 'updateCollection']);
+                Route::delete('/collections/{uuid}', [CmsController::class, 'deleteCollection']);
+                Route::post('/media', [CmsController::class, 'uploadMedia']);
+                Route::delete('/media/{uuid}', [CmsController::class, 'deleteMedia']);
+                Route::patch('/room-types/{uuid}', [CmsController::class, 'updateRoomTypeEditorial']);
+                Route::patch('/outlets/{uuid}', [CmsController::class, 'updateOutletEditorial']);
+            });
         });
     });
 });

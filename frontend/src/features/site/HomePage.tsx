@@ -1,40 +1,14 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { ArrowRight, Calendar, MapPin, ShieldCheck } from 'lucide-react';
-import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { usePublicOverview } from '@/lib/cms';
 import { formatMoney, t } from '@/lib/i18n';
 import { getPropertyBrand } from '@/config/property';
 import { PublicLayout } from '@/layouts/PublicLayout';
 import { HotelImage } from '@/components/ui/HotelImage';
 import { Button, Skeleton } from '@/components/ui/Primitives';
-
-interface RoomTypeDto {
-  id: number;
-  uuid: string;
-  slug: string;
-  name: string;
-  subtitle: string;
-  description: string;
-  size_sqm: number;
-  max_adults: number;
-  bed_configuration: string;
-  base_rate: string;
-  image_keys: string[];
-  is_featured: boolean;
-}
-
-interface OverviewDto {
-  room_types: RoomTypeDto[];
-  reviews: Array<{
-    uuid: string;
-    overall_rating: number;
-    comment: string;
-    guest?: { first_name: string; last_name: string; vip_tier: string };
-  }>;
-}
 
 export function HomePage() {
   const { locale, currency } = useAuth();
@@ -48,10 +22,18 @@ export function HomePage() {
   const [adults, setAdults] = useState(2);
   const [promo, setPromo] = useState('');
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['public-overview'],
-    queryFn: () => apiRequest<OverviewDto>('/public/overview'),
-  });
+  const { data, isLoading } = usePublicOverview();
+
+  const heroBlock = data?.cms_blocks?.home_hero;
+  const storyBlock = data?.cms_blocks?.home_story;
+  const diningSplit = data?.cms_blocks?.home_dining_split;
+  const spaSplit = data?.cms_blocks?.home_spa_split;
+  const experiences = data?.cms_collections?.experience ?? [
+    { uuid: 'exp-1', collection_type: 'experience', slug: 'lagoon-charter', title: 'Private Lagoon Charter', subtitle: null, category_label: null, description: null, price: null, duration_label: null, capacity_label: null, badge_or_code: null, image_key: 'experiences_1', sort_order: 1, is_published: true },
+    { uuid: 'exp-2', collection_type: 'experience', slug: 'chauffeur', title: 'Chauffeured Airport Arrival', subtitle: null, category_label: null, description: null, price: null, duration_label: null, capacity_label: null, badge_or_code: null, image_key: 'experiences_2', sort_order: 2, is_published: true },
+    { uuid: 'exp-3', collection_type: 'experience', slug: 'gallery-walk', title: 'Ikoyi Private Gallery Walk', subtitle: null, category_label: null, description: null, price: null, duration_label: null, capacity_label: null, badge_or_code: null, image_key: 'experiences_3', sort_order: 3, is_published: true },
+    { uuid: 'exp-4', collection_type: 'experience', slug: 'chef-tasting', title: 'Chef Garden Tasting', subtitle: null, category_label: null, description: null, price: null, duration_label: null, capacity_label: null, badge_or_code: null, image_key: 'experiences_4', sort_order: 4, is_published: true },
+  ];
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,7 +48,7 @@ export function HomePage() {
     <PublicLayout>
       {/* Full-bleed Hero */}
       <section className="relative min-h-[78vh] overflow-hidden bg-forest-deep text-ivory">
-        <HotelImage imageKey="hero_home" priority className="absolute inset-0 h-full w-full opacity-80" />
+        <HotelImage imageKey={heroBlock?.image_key || 'hero_home'} priority className="absolute inset-0 h-full w-full opacity-80" />
         <div className="absolute inset-0 bg-gradient-to-t from-forest-deep/90 via-forest-deep/40 to-transparent" />
 
         <div className="relative mx-auto flex min-h-[78vh] max-w-7xl flex-col justify-end px-4 pb-12 pt-24 sm:px-6 lg:px-8">
@@ -77,13 +59,14 @@ export function HomePage() {
             className="max-w-3xl"
           >
             <p className="text-xs font-semibold uppercase tracking-editorial text-champagne-soft">
-              {brand.address}
+              {heroBlock?.eyebrow || brand.address}
             </p>
             <h1 className="mt-4 font-serif text-5xl font-medium tracking-tight sm:text-6xl lg:text-7xl">
-              Limestone calm, tailored to unhurried stays.
+              {heroBlock?.title || 'Limestone calm, tailored to unhurried stays.'}
             </h1>
             <p className="mt-5 max-w-xl text-base text-stone-200">
-              Twenty-four residences arranged around a private olive courtyard, wood-fired coastal dining, and a thermal botanical spa.
+              {heroBlock?.subtitle ||
+                'Twenty-four residences arranged around a private olive courtyard, wood-fired coastal dining, and a thermal botanical spa.'}
             </p>
           </motion.div>
 
@@ -165,30 +148,33 @@ export function HomePage() {
       <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
         <div className="grid items-center gap-12 lg:grid-cols-12">
           <div className="lg:col-span-5 space-y-5">
-            <p className="text-xs font-semibold uppercase tracking-editorial text-champagne-deep">Architecture &amp; Tempo</p>
+            <p className="text-xs font-semibold uppercase tracking-editorial text-champagne-deep">
+              {storyBlock?.eyebrow || 'Architecture & Tempo'}
+            </p>
             <h2 className="font-serif text-4xl font-medium text-ink">
-              A house built for quiet mornings and long lagoon evenings.
+              {storyBlock?.title || 'A house built for quiet mornings and long lagoon evenings.'}
             </h2>
             <p className="text-base text-ink-secondary">
-              Designed in warm Nigerian walnut, hand-honed limestone, and brushed bronze, Maison Aurelia strips away hotel theatre in favour of attentive, unhurried care. Every check-in, dining order, and settlement runs cashlessly through one private guest sanctuary.
+              {storyBlock?.body ||
+                'Designed in warm Nigerian walnut, hand-honed limestone, and brushed bronze, Maison Aurelia strips away hotel theatre in favour of attentive, unhurried care. Every check-in, dining order, and settlement runs cashlessly through one private guest sanctuary.'}
             </p>
             <div className="flex items-center gap-2 text-xs text-ink-muted">
               <ShieldCheck className="h-4 w-4 text-champagne" strokeWidth={1.6} aria-hidden="true" />
               <span>Strictly cashless · Monnify, Paystack, Flutterwave &amp; verified transfers</span>
             </div>
             <div className="pt-2">
-              <Link to="/about" className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-label text-forest hover:text-champagne-deep">
-                <span>Read our story</span>
+              <Link to={storyBlock?.cta_url || '/about'} className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-label text-forest hover:text-champagne-deep">
+                <span>{storyBlock?.cta_label || 'Read our story'}</span>
                 <ArrowRight className="h-4 w-4" strokeWidth={1.6} aria-hidden="true" />
               </Link>
             </div>
           </div>
           <div className="lg:col-span-7 grid grid-cols-12 gap-4">
             <div className="col-span-8">
-              <HotelImage imageKey="hero_video_poster" className="h-80 w-full rounded-card" />
+              <HotelImage imageKey={storyBlock?.image_key || 'hero_video_poster'} className="h-80 w-full rounded-card" />
             </div>
             <div className="col-span-4 pt-8">
-              <HotelImage imageKey="about_story" className="h-80 w-full rounded-card" />
+              <HotelImage imageKey={storyBlock?.secondary_image_key || 'about_story'} className="h-80 w-full rounded-card" />
             </div>
           </div>
         </div>
@@ -247,18 +233,23 @@ export function HomePage() {
       <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 space-y-20">
         <div className="grid items-center gap-10 lg:grid-cols-12">
           <div className="lg:col-span-7 grid grid-cols-2 gap-4">
-            <HotelImage imageKey="dining_hero" className="h-72 w-full rounded-card col-span-2" />
+            <HotelImage imageKey={diningSplit?.image_key || 'dining_hero'} className="h-72 w-full rounded-card col-span-2" />
             <HotelImage imageKey="restaurant_1" className="h-48 w-full rounded-card" />
-            <HotelImage imageKey="bar_2" className="h-48 w-full rounded-card" />
+            <HotelImage imageKey={diningSplit?.secondary_image_key || 'bar_2'} className="h-48 w-full rounded-card" />
           </div>
           <div className="lg:col-span-5 space-y-4">
-            <p className="text-xs font-semibold uppercase tracking-editorial text-champagne-deep">Culinary &amp; Cellar</p>
-            <h2 className="font-serif text-4xl font-medium text-ink">The Veranda &amp; Amber Cellar</h2>
-            <p className="text-sm text-ink-secondary">
-              Chef Laurent Moreau pairs line-caught Atlantic sea bass and heirloom grains with open-fire wood cooking and natural grower champagnes. Dine beneath the olive trees or summon white-linen service directly to your terrace.
+            <p className="text-xs font-semibold uppercase tracking-editorial text-champagne-deep">
+              {diningSplit?.eyebrow || 'Culinary & Cellar'}
             </p>
-            <Link to="/dining" className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-label text-forest hover:text-champagne-deep">
-              <span>Inspect seasonal menus</span>
+            <h2 className="font-serif text-4xl font-medium text-ink">
+              {diningSplit?.title || 'The Veranda & Amber Cellar'}
+            </h2>
+            <p className="text-sm text-ink-secondary">
+              {diningSplit?.body ||
+                'Chef Laurent Moreau pairs line-caught Atlantic sea bass and heirloom grains with open-fire wood cooking and natural grower champagnes. Dine beneath the olive trees or summon white-linen service directly to your terrace.'}
+            </p>
+            <Link to={diningSplit?.cta_url || '/dining'} className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-label text-forest hover:text-champagne-deep">
+              <span>{diningSplit?.cta_label || 'Inspect seasonal menus'}</span>
               <ArrowRight className="h-4 w-4" strokeWidth={1.6} aria-hidden="true" />
             </Link>
           </div>
@@ -266,20 +257,25 @@ export function HomePage() {
 
         <div className="grid items-center gap-10 lg:grid-cols-12">
           <div className="lg:col-span-5 space-y-4 order-2 lg:order-1">
-            <p className="text-xs font-semibold uppercase tracking-editorial text-champagne-deep">Wellness</p>
-            <h2 className="font-serif text-4xl font-medium text-ink">Aurelia Botanical Spa</h2>
-            <p className="text-sm text-ink-secondary">
-              Limestone thermal pools, private steam hammams, and unhurried West African shea and neroli body rituals curated by Spa Director Soraia Mendes.
+            <p className="text-xs font-semibold uppercase tracking-editorial text-champagne-deep">
+              {spaSplit?.eyebrow || 'Wellness'}
             </p>
-            <Link to="/spa" className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-label text-forest hover:text-champagne-deep">
-              <span>View treatments &amp; thermal suites</span>
+            <h2 className="font-serif text-4xl font-medium text-ink">
+              {spaSplit?.title || 'Aurelia Botanical Spa'}
+            </h2>
+            <p className="text-sm text-ink-secondary">
+              {spaSplit?.body ||
+                'Limestone thermal pools, private steam hammams, and unhurried West African shea and neroli body rituals curated by Spa Director Soraia Mendes.'}
+            </p>
+            <Link to={spaSplit?.cta_url || '/spa'} className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-label text-forest hover:text-champagne-deep">
+              <span>{spaSplit?.cta_label || 'View treatments & thermal suites'}</span>
               <ArrowRight className="h-4 w-4" strokeWidth={1.6} aria-hidden="true" />
             </Link>
           </div>
           <div className="lg:col-span-7 grid grid-cols-2 gap-4 order-1 lg:order-2">
-            <HotelImage imageKey="spa_hero" className="h-72 w-full rounded-card col-span-2" />
+            <HotelImage imageKey={spaSplit?.image_key || 'spa_hero'} className="h-72 w-full rounded-card col-span-2" />
             <HotelImage imageKey="spa_1" className="h-48 w-full rounded-card" />
-            <HotelImage imageKey="spa_2" className="h-48 w-full rounded-card" />
+            <HotelImage imageKey={spaSplit?.secondary_image_key || 'spa_2'} className="h-48 w-full rounded-card" />
           </div>
         </div>
       </section>
@@ -292,15 +288,10 @@ export function HomePage() {
               <p className="text-xs font-semibold uppercase tracking-editorial text-champagne-deep">Privileges &amp; Experiences</p>
               <h2 className="mt-2 font-serif text-3xl font-medium text-ink">Curated Beyond the Threshold</h2>
               <div className="mt-6 grid grid-cols-2 gap-4">
-                {[
-                  ['experiences_1', 'Private Lagoon Charter'],
-                  ['experiences_2', 'Chauffeured Airport Arrival'],
-                  ['experiences_3', 'Ikoyi Private Gallery Walk'],
-                  ['experiences_4', 'Chef Garden Tasting'],
-                ].map(([key, label]) => (
-                  <Link key={key} to="/offers" className="group block">
-                    <HotelImage imageKey={key} className="h-40 w-full rounded-card" />
-                    <div className="mt-2 text-sm font-medium text-ink group-hover:text-champagne-deep">{label}</div>
+                {experiences.map((exp) => (
+                  <Link key={exp.uuid} to="/offers" className="group block">
+                    <HotelImage imageKey={exp.image_key} className="h-40 w-full rounded-card" />
+                    <div className="mt-2 text-sm font-medium text-ink group-hover:text-champagne-deep">{exp.title}</div>
                   </Link>
                 ))}
               </div>

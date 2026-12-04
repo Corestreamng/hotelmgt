@@ -89,6 +89,7 @@ export function PropertyDashboardPage() {
     { to: '/staff/maintenance', label: 'Engineering, Plant & Energy', desc: 'SLA tickets, chillers/lifts & solar telemetry', icon: Wrench, visible: hasPermission('maintenance.view') },
     { to: '/staff/operations', label: 'Spa, Events BEO & Procurement', desc: 'Therapist grid, BEOs, POs & staff shifts', icon: Package, visible: hasPermission('inventory.view') || (hasPermission('spa_events.view') && isStaffUser) },
     { to: '/management', label: 'Executive BI, CompSet & Audit', desc: '14-day forecast, budgets, custom reports & ERP', icon: BarChart3, visible: hasPermission('reports.view') },
+    { to: '/cms', label: 'Website CMS & Media Studio', desc: 'Edit homepage copy, offers, spa rituals, venues & photos', icon: Package, visible: hasPermission('cms.manage') || hasPermission('admin.settings') },
     { to: '/admin', label: 'Admin, Properties & OTA', desc: 'RBAC, rates, tax rules, properties & backups', icon: Settings, visible: hasPermission('admin.users') || hasPermission('admin.rates') || hasPermission('admin.settings') },
   ].filter((m) => m.visible);
 
